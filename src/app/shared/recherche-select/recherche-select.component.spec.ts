@@ -1,0 +1,86 @@
+import { TestBed } from '@angular/core/testing';
+
+import { OptionRecherche, RechercheSelectComponent, normaliserRecherche } from './recherche-select.component';
+
+const OPTIONS: OptionRecherche<number>[] = [
+  { valeur: 1, libelle: 'Salade avocat', groupe: 'Entrées' },
+  { valeur: 2, libelle: 'Côte de bœuf', groupe: 'Plats' },
+  { valeur: 3, libelle: 'Poulet DG', groupe: 'Plats', detail: 'sans fiche' },
+];
+
+describe('RechercheSelectComponent', () => {
+  function creer(effacerApresChoix = false) {
+    const fixture = TestBed.createComponent(RechercheSelectComponent<number>);
+    fixture.componentRef.setInput('options', OPTIONS);
+    fixture.componentRef.setInput('effacerApresChoix', effacerApresChoix);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  function saisir(fixture: ReturnType<typeof creer>, texte: string): void {
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+    input.dispatchEvent(new Event('focus'));
+    input.value = texte;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  function libellesAffiches(fixture: ReturnType<typeof creer>): string[] {
+    return [...fixture.nativeElement.querySelectorAll('.rs-libelle')].map((e: Element) => e.textContent!.trim());
+  }
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('ignore accents et majuscules', () => {
+    expect(normaliserRecherche('  Côte de BŒUF ')).toBe('cote de bœuf');
+  });
+
+  it('filtre à la frappe, sans tenir compte des accents', () => {
+    const fixture = creer();
+    saisir(fixture, 'cote');
+
+    expect(libellesAffiches(fixture)).toEqual(['Côte de bœuf']);
+  });
+
+  it('cherche aussi dans le groupe et affiche les intitulés de groupe', () => {
+    const fixture = creer();
+    saisir(fixture, 'plats');
+
+    expect(libellesAffiches(fixture)).toEqual(['Côte de bœuf', 'Poulet DG']);
+    expect(fixture.nativeElement.querySelector('.rs-groupe').textContent.trim()).toBe('Plats');
+  });
+
+  it('choisit au clavier et garde le libellé en mode sélection', () => {
+    const fixture = creer();
+    const choisis: number[] = [];
+    fixture.componentInstance.choisi.subscribe((v) => choisis.push(v));
+    saisir(fixture, '');
+
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown' }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+
+    expect(choisis).toEqual([2]);
+    expect(fixture.componentInstance.valeur()).toBe(2);
+    expect(input.value).toBe('Côte de bœuf');
+    expect(fixture.nativeElement.querySelector('.rs-liste')).toBeNull();
+  });
+
+  it('se vide après le choix en mode ajout', () => {
+    const fixture = creer(true);
+    saisir(fixture, 'poulet');
+    fixture.nativeElement.querySelector('.rs-option').click();
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.valeur()).toBeNull();
+    expect(fixture.nativeElement.querySelector('input').value).toBe('');
+  });
+
+  it('annonce l’absence de résultat', () => {
+    const fixture = creer();
+    saisir(fixture, 'zzz');
+
+    expect(fixture.nativeElement.querySelector('.rs-vide').textContent.trim()).toBe('Aucun résultat');
+  });
+});

@@ -19,5 +19,6 @@ export class FichesTechniquesLayout {
     { label: 'Produits', route: 'produits' },
     { label: 'Fiches techniques', route: 'fiches' },
     { label: 'Sous-recettes', route: 'sous-recettes' },
+    { label: 'Menus', route: 'menus' },
   ];
 }

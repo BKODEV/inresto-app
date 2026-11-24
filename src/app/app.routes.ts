@@ -158,7 +158,20 @@ export const routes: Routes = [
                   ),
                 title: 'Sous-recettes',
               },
+              {
+                path: 'menus',
+                loadComponent: () =>
+                  import('./features/cuisine/menus/menus.page').then((m) => m.MenusPage),
+                title: 'Menus',
+              },
             ],
+          },
+          {
+            // Hors du layout à onglets, comme la fiche produit.
+            path: 'menus/:id',
+            loadComponent: () =>
+              import('./features/cuisine/menus/menu-detail.page').then((m) => m.MenuDetailPage),
+            title: 'Composition du menu',
           },
           {
             path: 'produits/:id',

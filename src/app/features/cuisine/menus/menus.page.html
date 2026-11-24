@@ -1,0 +1,115 @@
+<div class="param-page">
+  <div class="page-header">
+    <div>
+      <h1 class="page-title">Menus</h1>
+      <p class="page-subtitle">
+        Formules composées de plats du catalogue. Rangez-les dans la catégorie de votre choix, puis
+        mettez-les sur la carte avec leur prix.
+      </p>
+    </div>
+    @if (peutCreer()) {
+      <button class="btn btn-primary" type="button" (click)="ouvrirCreation()">+ Nouveau menu</button>
+    }
+  </div>
+
+  @if (loading()) {
+    <div class="loading-row">
+      <div class="spinner"></div>
+      <span>Chargement…</span>
+    </div>
+  } @else if (menus().length === 0) {
+    <div class="empty-state">
+      <span class="empty-title">Aucun menu</span>
+      <span class="empty-message">Créez un menu, puis composez ses sections (entrée, plat, dessert…).</span>
+    </div>
+  } @else {
+    <div class="card">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th>Menu</th>
+            <th>Catégorie</th>
+            <th>Sections</th>
+            <th>Statut</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (menu of menus(); track menu.id) {
+            <tr class="row-clickable" (click)="ouvrir(menu)">
+              <td class="td-primary">{{ menu.libelle }}</td>
+              <td>{{ menu.categorie?.libelle ?? '—' }}</td>
+              <td>
+                @if (menu.nombre_sections) {
+                  {{ menu.nombre_sections }}
+                } @else {
+                  <span class="badge badge-warning" title="Un menu sans section ne peut pas être vendu">
+                    À composer
+                  </span>
+                }
+              </td>
+              <td>
+                @if (menu.statut === 'actif') {
+                  <span class="badge badge-success">Actif</span>
+                } @else {
+                  <span class="badge badge-warning">Inactif</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</div>
+
+@if (drawerOpen()) {
+  <div class="drawer-overlay" (click)="fermer()"></div>
+  <div class="drawer" role="dialog" aria-modal="true">
+    <div class="drawer-header">
+      <h2 class="drawer-title">Nouveau menu</h2>
+      <button class="btn-icon" type="button" (click)="fermer()" title="Fermer">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+
+    <form class="drawer-body" [formGroup]="form" (ngSubmit)="creer()" novalidate>
+      @if (formError()) {
+        <div class="alert-error" style="margin-bottom: 16px">{{ formError() }}</div>
+      }
+      <label class="field-label">
+        <span class="field-text">Libellé <span class="required">*</span></span>
+        <input class="field-input" type="text" formControlName="libelle" placeholder="Ex : Menu Midi" autocomplete="off" />
+        @if (form.controls.libelle.touched && form.controls.libelle.invalid) {
+          <span class="field-error">Le libellé est requis.</span>
+        }
+      </label>
+      <label class="field-label" style="margin-top: 16px">
+        <span class="field-text">Catégorie sur la carte <span class="required">*</span></span>
+        <select class="field-select" formControlName="categorie_id">
+          <option [value]="0" disabled>Sélectionner…</option>
+          @for (cat of categories(); track cat.id) {
+            <option [value]="cat.id">{{ cat.libelle }}</option>
+          }
+        </select>
+        <span class="field-hint">Ex. « Menu du jour » : elle devient une section de la carte.</span>
+        @if (form.controls.categorie_id.touched && form.controls.categorie_id.invalid) {
+          <span class="field-error">Veuillez sélectionner une catégorie.</span>
+        }
+      </label>
+      <label class="field-label" style="margin-top: 16px">
+        <span class="field-text">Description</span>
+        <textarea class="field-textarea" formControlName="description" rows="2" placeholder="Optionnel"></textarea>
+      </label>
+    </form>
+
+    <div class="drawer-footer">
+      <button class="btn btn-secondary" type="button" (click)="fermer()">Annuler</button>
+      <button class="btn btn-primary" type="button" [disabled]="saving()" (click)="creer()">
+        Créer et composer
+      </button>
+    </div>
+  </div>
+}

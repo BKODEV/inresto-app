@@ -80,9 +80,9 @@ export class ProduitsPage implements OnInit {
     return this.categories().find((c) => c.id === id)?.libelle ?? '—';
   }
 
-  /** Ouvre la fiche produit (détail + fiche technique). */
+  /** Ouvre la fiche produit (détail + fiche technique), ou la composition d'un menu. */
   open(item: Produit): void {
-    this.router.navigate(['/cuisine/produits', item.id]);
+    this.router.navigate(item.est_menu ? ['/cuisine/menus', item.id] : ['/cuisine/produits', item.id]);
   }
 
   openCreate(): void {

@@ -1,0 +1,193 @@
+<div class="menu-page">
+  @if (loading()) {
+    <div class="loading-row">
+      <div class="spinner"></div>
+      <span>Chargement…</span>
+    </div>
+  } @else if (menu(); as m) {
+    <nav class="crumb">
+      <a routerLink="/cuisine/fiches-techniques/menus">Menus</a>
+      <span class="sep">›</span>
+      <span class="cur">{{ m.libelle }}</span>
+    </nav>
+
+    <div class="head">
+      <div>
+        <h1 class="page-title">{{ m.libelle }}</h1>
+        <div class="head-meta">
+          @if (m.categorie) {
+            <span class="badge badge-neutral">{{ m.categorie.libelle }}</span>
+          }
+          <span class="badge badge-info">Menu</span>
+          @if (m.statut !== 'actif') {
+            <span class="badge badge-warning">Inactif</span>
+          }
+        </div>
+        @if (m.description) {
+          <p class="page-subtitle">{{ m.description }}</p>
+        }
+      </div>
+      @if (m.cout_menu; as cout) {
+        <div class="cout">
+          <span class="cout-lbl">Coût matière selon les choix</span>
+          <span class="cout-val">
+            @if (cout.min === cout.max) {
+              {{ montant(cout.min) }}
+            } @else {
+              {{ montant(cout.min) }} – {{ montant(cout.max) }}
+            }
+            <span class="u">FCFA</span>
+          </span>
+          @if (!cout.complet) {
+            <span class="cout-alerte">Incomplet : un plat n'a pas de fiche technique</span>
+          }
+        </div>
+      }
+    </div>
+
+    <p class="aide">
+      Une section qui ne propose qu'un plat est <strong>imposée</strong> : il est servi d'office. Avec
+      plusieurs plats, le client choisit. Le prix du menu se fixe sur la carte ; un supplément s'y
+      ajoute quand le plat est choisi.
+    </p>
+
+    @if (platsSansFiche().length > 0) {
+      <div class="alert-warning" style="margin-bottom: 16px">
+        Sans fiche technique, ces plats ne déstockeront rien une fois servis :
+        {{ platsSansFiche().join(', ') }}.
+      </div>
+    }
+
+    @if (erreur()) {
+      <div class="alert-error" style="margin-bottom: 16px">{{ erreur() }}</div>
+    }
+    @if (succes()) {
+      <div class="alert-success" style="margin-bottom: 16px">Composition enregistrée.</div>
+    }
+
+    <div class="sections">
+      @for (section of sections(); track section.cle; let i = $index, premier = $first, dernier = $last) {
+        <div class="card section">
+          <div class="section-head">
+            <span class="section-rang">{{ i + 1 }}</span>
+            @if (peutModifier()) {
+              <input
+                class="field-input section-libelle"
+                type="text"
+                placeholder="Nom de la section (ex : Entrée)"
+                [value]="section.libelle"
+                (input)="renommerSection(section.cle, $any($event.target).value)"
+              />
+              <label class="choix">
+                <input
+                  class="field-input choix-input"
+                  type="number"
+                  min="1"
+                  max="10"
+                  [value]="section.nombre_choix"
+                  (input)="changerNombreChoix(section.cle, $any($event.target).value)"
+                />
+                <span>choix</span>
+              </label>
+              <div class="section-actions">
+                <button class="btn-icon" type="button" title="Monter" [disabled]="premier" (click)="deplacerSection(section.cle, -1)">↑</button>
+                <button class="btn-icon" type="button" title="Descendre" [disabled]="dernier" (click)="deplacerSection(section.cle, 1)">↓</button>
+                <button class="btn-icon btn-icon-danger" type="button" title="Supprimer la section" (click)="supprimerSection(section.cle)">✕</button>
+              </div>
+            } @else {
+              <span class="section-titre">{{ section.libelle }}</span>
+              <span class="badge badge-neutral">{{ section.nombre_choix }} choix</span>
+            }
+            @if (section.plats.length === 1) {
+              <span class="badge badge-neutral">Imposée</span>
+            }
+          </div>
+
+          @if (section.plats.length === 0) {
+            <p class="vide">Aucun plat proposé.</p>
+          } @else {
+            <table class="data-table plats">
+              <thead>
+                <tr>
+                  <th>Plat</th>
+                  <th>Catégorie</th>
+                  <th class="num">Supplément</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (plat of section.plats; track plat.produit_id) {
+                  <tr>
+                    <td class="td-primary">
+                      {{ plat.libelle }}
+                      @if (plat.a_fiche_active === false) {
+                        <span class="badge badge-warning">Sans fiche</span>
+                      }
+                    </td>
+                    <td>{{ plat.categorie ?? '—' }}</td>
+                    <td class="num">
+                      @if (peutModifier()) {
+                        <input
+                          class="field-input supplement"
+                          type="number"
+                          min="0"
+                          step="100"
+                          [value]="plat.supplement || ''"
+                          placeholder="0"
+                          (input)="changerSupplement(section.cle, plat.produit_id, $any($event.target).value)"
+                        />
+                      } @else if (plat.supplement > 0) {
+                        +{{ montant(plat.supplement) }}
+                      }
+                    </td>
+                    <td class="td-actions">
+                      @if (peutModifier()) {
+                        <button class="btn-icon btn-icon-danger" type="button" title="Retirer" (click)="retirerPlat(section.cle, plat.produit_id)">✕</button>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+
+          @if (peutModifier()) {
+            <app-recherche-select
+              class="ajout"
+              placeholder="Ajouter un plat : tapez pour chercher…"
+              videMessage="Aucun plat ne correspond"
+              [options]="optionsPour(section)"
+              [effacerApresChoix]="true"
+              (choisi)="ajouterPlat(section.cle, $event)"
+            />
+          }
+        </div>
+      } @empty {
+        <div class="empty-state">
+          <span class="empty-title">Aucune section</span>
+          <span class="empty-message">Un menu sans section ne peut pas être vendu.</span>
+        </div>
+      }
+    </div>
+
+    @if (peutModifier()) {
+      <div class="barre">
+        <button class="btn btn-secondary" type="button" (click)="ajouterSection()">+ Ajouter une section</button>
+        <span class="espace"></span>
+        @if (modifie()) {
+          <button class="btn btn-secondary" type="button" [disabled]="saving()" (click)="annuler()">Annuler</button>
+        }
+        <button class="btn btn-primary" type="button" [disabled]="!modifie() || saving()" (click)="enregistrer()">
+          @if (saving()) {
+            <span class="spinner" style="width: 14px; height: 14px"></span>
+          }
+          Enregistrer la composition
+        </button>
+      </div>
+    }
+  } @else {
+    <div class="empty-state">
+      <span class="empty-title">Menu introuvable</span>
+    </div>
+  }
+</div>

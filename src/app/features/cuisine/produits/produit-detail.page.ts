@@ -12,7 +12,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 
 import { ProduitService } from '../../../core/api/produit/produit.service';
 import { Produit } from '../../../core/api/produit/produit.model';
@@ -53,6 +53,7 @@ import { QuantitePipe } from '../../../shared/format/nombre.pipes';
 })
 export class ProduitDetailPage implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly produitService = inject(ProduitService);
   private readonly ficheService = inject(FicheTechniqueService);
   private readonly sousRecetteService = inject(SousRecetteService);
@@ -140,6 +141,11 @@ export class ProduitDetailPage implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (produit) => {
+          // Un menu n'a pas de fiche technique : il se compose de plats.
+          if (produit.est_menu) {
+            this.router.navigate(['/cuisine/menus', produit.id], { replaceUrl: true });
+            return;
+          }
           this.produit.set(produit);
           this.loading.set(false);
         },

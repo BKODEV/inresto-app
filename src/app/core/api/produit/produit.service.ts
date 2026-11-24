@@ -4,7 +4,7 @@ import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 import { Statut, ApiResponse } from '../api.types';
-import { CreateProduitPayload, Produit, UpdateProduitPayload } from './produit.model';
+import { ComposerMenuPayload, CreateProduitPayload, Produit, UpdateProduitPayload } from './produit.model';
 
 interface ProduitIndex {
   produits: Produit[];
@@ -15,8 +15,11 @@ export class ProduitService {
   private readonly http = inject(HttpClient);
   private readonly base = `${environment.apiUrl}/produits`;
 
-  list(filters?: { categorie_id?: number; statut?: Statut }): Observable<Produit[]> {
+  list(filters?: { categorie_id?: number; statut?: Statut; est_menu?: boolean }): Observable<Produit[]> {
     let params = new HttpParams().set('per_page', 200);
+    if (filters?.est_menu !== undefined) {
+      params = params.set('est_menu', filters.est_menu ? 1 : 0);
+    }
     if (filters?.categorie_id) {
       params = params.set('categorie_id', filters.categorie_id);
     }
@@ -39,6 +42,13 @@ export class ProduitService {
   update(id: number, payload: UpdateProduitPayload): Observable<Produit> {
     return this.http
       .put<ApiResponse<Produit>>(`${this.base}/${id}`, payload)
+      .pipe(map((r) => r.data));
+  }
+
+  /** Remplace d'un bloc la composition d'un menu (sections reprises par id). */
+  composer(id: number, payload: ComposerMenuPayload): Observable<Produit> {
+    return this.http
+      .put<ApiResponse<Produit>>(`${this.base}/${id}/composition`, payload)
       .pipe(map((r) => r.data));
   }
 
