@@ -138,8 +138,8 @@
           autocomplete="off"
           placeholder="ex : maitre-hotel"
         />
-        @if (editingRole()?.is_system) {
-          <span class="field-hint">Le nom d'un rôle système ne peut pas être modifié.</span>
+        @if (estSuperAdmin(editingRole())) {
+          <span class="field-hint">Le nom du rôle super-admin ne peut pas être modifié.</span>
         }
       </label>
 

@@ -12,6 +12,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 
 import { AuthService } from '../../../core/auth/auth.service';
+import { SUPER_ADMIN_ROLE } from '../../../core/auth/auth.tokens';
 import { RoleService } from '../../../core/api/role/role.service';
 import { PermissionService } from '../../../core/api/permission/permission.service';
 import { CreateRolePayload, Role, UpdateRolePayload } from '../../../core/api/role/role.model';
@@ -87,6 +88,10 @@ export class RolesPage implements OnInit {
     this.drawerOpen.set(true);
   }
 
+  estSuperAdmin(role: Role | null): boolean {
+    return role?.name === SUPER_ADMIN_ROLE;
+  }
+
   openEdit(role: Role): void {
     this.editingRole.set(role);
     this.form.reset({
@@ -94,8 +99,8 @@ export class RolesPage implements OnInit {
       description: role.description ?? '',
       niveau: role.niveau,
     });
-    // Le nom d'un rôle système est son identifiant côté API : non modifiable.
-    if (role.is_system) {
+    // Le nom du super-admin est son identifiant côté API et front : non modifiable.
+    if (this.estSuperAdmin(role)) {
       this.form.controls.name.disable();
     } else {
       this.form.controls.name.enable();
