@@ -1,11 +1,14 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, PLATFORM_ID, computed, inject, signal } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
-import { Observable, tap } from 'rxjs';
+import { Observable, catchError, map, of, tap } from 'rxjs';
 
 import { environment } from '../../../environments/environment';
 import { ApiMessage, AuthUser, LoginRequest, LoginResponse, MeResponse } from './auth.models';
 import { AUTH_TOKEN_STORAGE_KEY, AUTH_USER_STORAGE_KEY, SUPER_ADMIN_ROLE } from './auth.tokens';
+
+/** Délai minimal entre deux rechargements du profil au retour sur l'onglet. */
+const DELAI_RAFRAICHISSEMENT_MS = 60_000;
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -15,6 +18,7 @@ export class AuthService {
 
   private readonly _token = signal<string | null>(this.readStorage(AUTH_TOKEN_STORAGE_KEY));
   private readonly _user = signal<AuthUser | null>(this.parseStoredUser());
+  private dernierRafraichissement = 0;
 
   readonly token = this._token.asReadonly();
   readonly user = this._user.asReadonly();
@@ -60,6 +64,44 @@ export class AuthService {
     return this.http
       .get<MeResponse>(`${environment.apiUrl}/auth/me`)
       .pipe(tap((res) => this.setUser(res.data)));
+  }
+
+  /**
+   * Recharge rôles, permissions et sites depuis l'API. Le profil gardé en
+   * localStorage date du login : sans ce rechargement, une permission donnée
+   * ou retirée au rôle n'apparaîtrait qu'après une reconnexion.
+   *
+   * Sans session, ou si l'API ne répond pas, le profil courant est conservé
+   * (un 401 est traité par l'intercepteur, qui déconnecte).
+   */
+  rafraichirProfil(): Observable<AuthUser | null> {
+    if (!this.isBrowser || !this.isAuthenticated()) {
+      return of(null);
+    }
+    this.dernierRafraichissement = Date.now();
+    return this.me().pipe(
+      map((res) => res.data),
+      catchError(() => of(null)),
+    );
+  }
+
+  /**
+   * Recharge le profil quand l'onglet revient au premier plan (au plus une
+   * fois par minute) : une caisse ouverte toute la journée suit ainsi les
+   * changements de rôle sans rechargement de page.
+   */
+  surveillerProfil(): void {
+    if (!this.isBrowser) {
+      return;
+    }
+    document.addEventListener('visibilitychange', () => {
+      if (
+        document.visibilityState === 'visible' &&
+        Date.now() - this.dernierRafraichissement >= DELAI_RAFRAICHISSEMENT_MS
+      ) {
+        this.rafraichirProfil().subscribe();
+      }
+    });
   }
 
   logout(): Observable<ApiMessage> {
