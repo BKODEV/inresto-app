@@ -728,3 +728,97 @@
   cursor: pointer;
   user-select: none;
 }
+
+// ── Menus ──────────────────────────────────────────────────────────────────
+
+.produit-menu {
+  font-size: var(--text-xs);
+  color: var(--amber);
+}
+
+.panier-detail {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  color: var(--text-dim);
+}
+
+.ticket-plat {
+  padding-left: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--text-dim);
+}
+
+.ticket-section {
+  margin-left: 6px;
+  font-size: var(--text-xs);
+  color: var(--text-mute);
+}
+
+.choix-section + .choix-section {
+  margin-top: var(--space-5);
+}
+
+.choix-tete {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  margin-bottom: var(--space-2);
+}
+
+.choix-titre {
+  font-weight: 600;
+}
+
+.choix-compte {
+  font-size: var(--text-sm);
+  color: var(--amber);
+
+  &--ok {
+    color: var(--green, var(--text-dim));
+  }
+}
+
+.choix-plats {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.choix-plat {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.choix-bouton {
+  flex: 1;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 44px;
+  padding: 0 var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.choix-plat--pris .choix-bouton {
+  border-color: var(--amber);
+  background: var(--amber-soft);
+}
+
+.choix-supplement {
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.choix-n {
+  min-width: 28px;
+  text-align: center;
+  font-weight: 600;
+}

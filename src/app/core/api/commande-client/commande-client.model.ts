@@ -34,7 +34,16 @@ export interface LigneCommandeClient {
   servie_le: string | null;
   /** Jamais partie en cuisine : se retire sans motif d'annulation. */
   retirable_sans_motif: boolean;
+  /**
+   * Ligne menu : porte le prix de la carte et ne part jamais en cuisine. Ses
+   * plats sont des lignes à part, rattachées par `ligne_menu_id`.
+   */
+  est_menu: boolean;
+  ligne_menu_id: number | null;
+  /** Section du menu dont vient le plat (« Entrée »…), figée à la vente. */
+  menu_section_libelle: string | null;
   produit?: Produit;
+  composants?: LigneCommandeClient[];
 }
 
 export interface Paiement {
@@ -71,6 +80,8 @@ export interface LigneAEnvoyer {
   produit_id: number;
   quantite: number;
   commentaire?: string | null;
+  /** Plats choisis quand le produit est un menu : un élément par choix. */
+  choix?: { section_id: number; produit_id: number }[];
 }
 
 /**

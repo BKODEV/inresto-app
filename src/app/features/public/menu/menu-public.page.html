@@ -52,6 +52,28 @@
                   <p class="produit-desc">{{ produit.description }}</p>
                 }
 
+                @if (produit.est_menu && produit.composition?.length) {
+                  <dl class="menu-compo">
+                    @for (section of produit.composition; track section.libelle) {
+                      <div class="menu-section">
+                        <dt>
+                          {{ section.libelle }}
+                          @if (section.nombre_choix > 1) {
+                            <span class="menu-nb">({{ section.nombre_choix }} au choix)</span>
+                          }
+                        </dt>
+                        <dd>
+                          @for (c of section.choix; track c.libelle; let dernier = $last) {
+                            <span class="menu-choix">{{ c.libelle }}@if (c.supplement > 0) {
+                                <span class="menu-supp"> +{{ prix(c.supplement) }}</span>
+                              }</span>@if (!dernier) {<span class="menu-ou"> ou </span>}
+                          }
+                        </dd>
+                      </div>
+                    }
+                  </dl>
+                }
+
                 @if (allergenes(produit.allergenes); as liste) {
                   @if (liste.length) {
                     <p class="produit-allergenes">

@@ -57,6 +57,9 @@
                       cp.produit?.libelle ?? '#' + cp.produit_id
                     }}</span>
                     <span class="produit-prix">{{ cp.prix_vente | montant }}</span>
+                    @if (cp.produit?.est_menu) {
+                      <span class="produit-menu">Menu · choix</span>
+                    }
                   </button>
                 }
               </div>
@@ -95,13 +98,17 @@
                     </div>
                     <div class="panier-nom">
                       {{ l.libelle }}
-                      <input
-                        class="panier-commentaire"
-                        type="text"
-                        placeholder="Cuisson, sans piment…"
-                        [value]="l.commentaire"
-                        (input)="changerCommentaire($index, $any($event.target).value)"
-                      />
+                      @if (l.detail) {
+                        <span class="panier-detail">{{ l.detail }}</span>
+                      } @else {
+                        <input
+                          class="panier-commentaire"
+                          type="text"
+                          placeholder="Cuisson, sans piment…"
+                          [value]="l.commentaire"
+                          (input)="changerCommentaire($index, $any($event.target).value)"
+                        />
+                      }
                     </div>
                     <span class="panier-prix">{{ l.quantite * l.prix | montant }}</span>
                     <button
@@ -220,6 +227,39 @@
                       </button>
                     }
                   </div>
+                  <!-- Plats du menu : chacun suit la cuisine pour son compte. Un
+                       plat parti peut être annulé seul (le menu reste facturé). -->
+                  @if (l.est_menu) {
+                    @for (p of platsDuMenu().get(l.id) ?? []; track p.id) {
+                      <div class="ticket-ligne ticket-plat">
+                        <span class="ticket-qte">{{ p.quantite }}×</span>
+                        <span class="ticket-nom">
+                          {{ p.produit?.libelle ?? '#' + p.produit_id }}
+                          @if (p.menu_section_libelle) {
+                            <span class="ticket-section">{{ p.menu_section_libelle }}</span>
+                          }
+                          @if (p.servie_le) {
+                            <span class="ticket-section">servi</span>
+                          }
+                        </span>
+                        <span class="ticket-prix">
+                          @if (+p.prix_unitaire > 0) {
+                            +{{ totalLigne(p) | montant }}
+                          }
+                        </span>
+                        @if (!estTerminee() && p.envoyee_le !== null) {
+                          <button
+                            class="btn-icon btn-icon-danger"
+                            type="button"
+                            title="Annuler ce plat — un motif sera demandé"
+                            (click)="openAnnulerLigne(p)"
+                          >
+                            ✕
+                          </button>
+                        }
+                      </div>
+                    }
+                  }
                 }
               </div>
             }
@@ -548,7 +588,12 @@
           <span class="field-error">Le motif est requis.</span>
         }
       </label>
-      @if (estServie()) {
+      @if (ligneCible()?.est_menu) {
+        <p class="field-hint" style="margin-top: 12px">
+          Tout le menu est annulé : ses plats encore en cuisine reçoivent un bon d'annulation.
+        </p>
+      }
+      @if (stockDecharge()) {
         <label class="field-label" style="margin-top: 16px">
           <span class="field-text">Devenir du stock déjà déchargé</span>
           <select class="field-select" formControlName="sort">
@@ -565,6 +610,53 @@
           <span class="spinner" style="width: 14px; height: 14px"></span>
         }
         Annuler la ligne
+      </button>
+    </div>
+  </div>
+}
+
+@if (menuEnChoix(); as menu) {
+  <div class="drawer-overlay" (click)="fermerChoixMenu()"></div>
+  <div class="drawer" role="dialog" aria-modal="true">
+    <div class="drawer-header">
+      <h2 class="drawer-title">{{ menu.cp.produit?.libelle }}</h2>
+      <button class="btn-icon" type="button" (click)="fermerChoixMenu()">✕</button>
+    </div>
+    <div class="drawer-body">
+      @for (section of menu.sections; track section.id) {
+        <div class="choix-section">
+          <div class="choix-tete">
+            <span class="choix-titre">{{ section.libelle }}</span>
+            <span
+              class="choix-compte"
+              [class.choix-compte--ok]="nombreChoisis(section.id) === section.nombre_choix"
+            >
+              {{ nombreChoisis(section.id) }} / {{ section.nombre_choix }}
+            </span>
+          </div>
+          <div class="choix-plats">
+            @for (p of propositionsDisponibles(section); track p.produit_id) {
+              <div class="choix-plat" [class.choix-plat--pris]="nombrePris(section.id, p.produit_id) > 0">
+                <button type="button" class="choix-bouton" (click)="choisirPlat(section, p.produit_id)">
+                  <span>{{ p.libelle }}</span>
+                  @if (+p.supplement > 0) {
+                    <span class="choix-supplement">+{{ p.supplement | montant }}</span>
+                  }
+                </button>
+                @if (section.nombre_choix > 1 && nombrePris(section.id, p.produit_id) > 0) {
+                  <span class="choix-n">{{ nombrePris(section.id, p.produit_id) }}×</span>
+                  <button class="btn-icon" type="button" title="Retirer un" (click)="retirerPlat(section.id, p.produit_id)">−</button>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      }
+    </div>
+    <div class="drawer-footer">
+      <button class="btn btn-secondary" type="button" (click)="fermerChoixMenu()">Annuler</button>
+      <button class="btn btn-primary" type="button" [disabled]="!menuComplet()" (click)="validerChoixMenu()">
+        Ajouter · {{ prixMenuChoisi() | montant }}
       </button>
     </div>
   </div>

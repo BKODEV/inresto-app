@@ -26,6 +26,20 @@ import {
 import { CarteService } from '../../../core/api/carte/carte.service';
 import { CarteProduitService } from '../../../core/api/carte/carte-produit.service';
 import { CarteProduit } from '../../../core/api/carte/carte-produit.model';
+import { ProduitService } from '../../../core/api/produit/produit.service';
+import { SectionMenu } from '../../../core/api/produit/produit.model';
+import {
+  ChoixMenu,
+  ajouterChoix,
+  choixComplets,
+  initialiserChoix,
+  nombrePris,
+  propositionsDisponibles,
+  resumeChoix,
+  retirerChoix,
+  supplementTotal,
+  versChoixApi,
+} from './choix-menu.util';
 import { ModeDePaiementService } from '../../../core/api/mode-de-paiement/mode-de-paiement.service';
 import { ModeDePaiement } from '../../../core/api/mode-de-paiement/mode-de-paiement.model';
 import {
@@ -62,6 +76,7 @@ export class CommandeVenteDetailPage implements OnInit {
   private readonly commandeService = inject(CommandeClientService);
   private readonly carteService = inject(CarteService);
   private readonly carteProduitService = inject(CarteProduitService);
+  private readonly produitService = inject(ProduitService);
   private readonly modeService = inject(ModeDePaiementService);
   private readonly pdfService = inject(PdfService);
   private readonly fb = inject(FormBuilder);
@@ -122,6 +137,32 @@ export class CommandeVenteDetailPage implements OnInit {
     () => this.commande()?.lignes?.filter((l) => l.statut === 'actif') ?? [],
   );
 
+  /** Plats actifs de chaque menu de la note, par id de ligne menu. */
+  readonly platsDuMenu = computed(() => {
+    const plats = new Map<number, LigneCommandeClient[]>();
+    for (const ligne of this.lignesActives()) {
+      if (ligne.ligne_menu_id !== null) {
+        plats.set(ligne.ligne_menu_id, [...(plats.get(ligne.ligne_menu_id) ?? []), ligne]);
+      }
+    }
+    return plats;
+  });
+
+  // ── Choix d'un menu ─────────────────────────────────────────────────────
+  readonly menuEnChoix = signal<{ cp: CarteProduit; sections: SectionMenu[] } | null>(null);
+  readonly choixMenu = signal<ChoixMenu>({});
+  readonly chargementMenu = signal(false);
+  readonly menuComplet = computed(() => {
+    const menu = this.menuEnChoix();
+    return menu !== null && choixComplets(menu.sections, this.choixMenu());
+  });
+  readonly prixMenuChoisi = computed(() => {
+    const menu = this.menuEnChoix();
+    return menu === null ? 0 : Number(menu.cp.prix_vente) + supplementTotal(menu.sections, this.choixMenu());
+  });
+  private readonly compositions = new Map<number, SectionMenu[]>();
+  readonly propositionsDisponibles = propositionsDisponibles;
+
   /**
    * Ticket groupé par tour, du plus ancien au plus récent.
    *
@@ -136,8 +177,15 @@ export class CommandeVenteDetailPage implements OnInit {
   readonly toursTicket = computed<TourTicket[]>(() => {
     const groupes = new Map<string, LigneCommandeClient[]>();
 
+    // Un plat de menu s'affiche sous son menu, et le menu — qui ne part jamais
+    // en cuisine — prend place dans le tour de ses plats.
     for (const ligne of this.lignesActives()) {
-      const cle = ligne.envoyee_le ?? '';
+      if (ligne.ligne_menu_id !== null) {
+        continue;
+      }
+      const cle = ligne.est_menu
+        ? (this.platsDuMenu().get(ligne.id)?.[0]?.envoyee_le ?? '')
+        : (ligne.envoyee_le ?? '');
       groupes.set(cle, [...(groupes.get(cle) ?? []), ligne]);
     }
 
@@ -149,7 +197,11 @@ export class CommandeVenteDetailPage implements OnInit {
     const tours: TourTicket[] = envoyes.map(([cle, lignes], index) => ({
       numero: index + 1,
       envoyeeLe: cle,
-      etat: lignes.every((l) => l.servie_le !== null) ? 'servi' : 'en cuisine',
+      etat: lignes
+        .flatMap((l) => (l.est_menu ? (this.platsDuMenu().get(l.id) ?? []) : [l]))
+        .every((l) => l.servie_le !== null)
+        ? 'servi'
+        : 'en cuisine',
       lignes,
     }));
 
@@ -332,7 +384,7 @@ export class CommandeVenteDetailPage implements OnInit {
    * doit l'annoncer AVANT le clic, sinon le motif se découvre dans le tiroir.
    */
   libelleRetrait(ligne: LigneCommandeClient): string {
-    return ligne.envoyee_le === null
+    return ligne.retirable_sans_motif
       ? 'Retirer la ligne'
       : 'Annuler la ligne — un motif sera demandé';
   }
@@ -348,8 +400,14 @@ export class CommandeVenteDetailPage implements OnInit {
       return;
     }
     this.error.set(null);
+    if (cp.produit?.est_menu) {
+      this.ouvrirChoixMenu(cp);
+      return;
+    }
     this.panier.update((lignes) => {
-      const existante = lignes.find((l) => l.produitId === cp.produit_id && l.commentaire === '');
+      const existante = lignes.find(
+        (l) => l.produitId === cp.produit_id && l.commentaire === '' && l.choix === undefined,
+      );
       if (existante) {
         return lignes.map((l) => (l === existante ? { ...l, quantite: l.quantite + 1 } : l));
       }
@@ -365,6 +423,86 @@ export class CommandeVenteDetailPage implements OnInit {
       ];
     });
     this.persisterPanier();
+  }
+
+  /**
+   * Ouvre le choix des plats d'un menu. La composition est lue une fois par
+   * menu : elle ne change pas au fil du service.
+   */
+  ouvrirChoixMenu(cp: CarteProduit): void {
+    const connue = this.compositions.get(cp.produit_id);
+    if (connue) {
+      this.demarrerChoix(cp, connue);
+      return;
+    }
+    this.chargementMenu.set(true);
+    this.produitService
+      .get(cp.produit_id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (menu) => {
+          this.chargementMenu.set(false);
+          const sections = menu.composition ?? [];
+          this.compositions.set(cp.produit_id, sections);
+          this.demarrerChoix(cp, sections);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.chargementMenu.set(false);
+          this.error.set(apiErrorMessage(err, 'Composition du menu indisponible.'));
+        },
+      });
+  }
+
+  private demarrerChoix(cp: CarteProduit, sections: SectionMenu[]): void {
+    if (sections.length === 0 || sections.some((s) => propositionsDisponibles(s).length === 0)) {
+      this.error.set(`« ${cp.produit?.libelle ?? 'Ce menu'} » n'a plus de plat disponible dans une de ses sections.`);
+      return;
+    }
+    this.choixMenu.set(initialiserChoix(sections));
+    this.menuEnChoix.set({ cp, sections });
+  }
+
+  choisirPlat(section: SectionMenu, produitId: number): void {
+    this.choixMenu.update((choix) => ajouterChoix(choix, section, produitId));
+  }
+
+  retirerPlat(sectionId: number, produitId: number): void {
+    this.choixMenu.update((choix) => retirerChoix(choix, sectionId, produitId));
+  }
+
+  nombrePris(sectionId: number, produitId: number): number {
+    return nombrePris(this.choixMenu(), sectionId, produitId);
+  }
+
+  nombreChoisis(sectionId: number): number {
+    return (this.choixMenu()[sectionId] ?? []).length;
+  }
+
+  fermerChoixMenu(): void {
+    this.menuEnChoix.set(null);
+  }
+
+  /** Le menu entre au panier avec ses choix ; chaque menu reste une ligne à part. */
+  validerChoixMenu(): void {
+    const menu = this.menuEnChoix();
+    if (menu === null || !this.menuComplet()) {
+      return;
+    }
+    const choix = this.choixMenu();
+    this.panier.update((lignes) => [
+      ...lignes,
+      {
+        produitId: menu.cp.produit_id,
+        libelle: menu.cp.produit?.libelle ?? `#${menu.cp.produit_id}`,
+        prix: this.prixMenuChoisi(),
+        quantite: 1,
+        commentaire: '',
+        choix: versChoixApi(choix),
+        detail: resumeChoix(menu.sections, choix),
+      },
+    ]);
+    this.persisterPanier();
+    this.menuEnChoix.set(null);
   }
 
   /** Retire du panier. Gratuit : la ligne n'a jamais existé côté serveur. */
@@ -406,6 +544,7 @@ export class CommandeVenteDetailPage implements OnInit {
       produit_id: l.produitId,
       quantite: l.quantite,
       commentaire: l.commentaire.trim() === '' ? null : l.commentaire.trim(),
+      ...(l.choix ? { choix: l.choix } : {}),
     }));
 
     this.envoiEnCours.set(true);
@@ -426,6 +565,23 @@ export class CommandeVenteDetailPage implements OnInit {
       });
   }
 
+  /**
+   * La ligne visée a déjà déstocké : il faut dire ce que devient le stock.
+   * Pour un menu, dès qu'un de ses plats est servi.
+   */
+  readonly stockDecharge = computed(() => {
+    const ligne = this.ligneCible();
+    if (ligne === null) {
+      return false;
+    }
+    if (this.estServie()) {
+      return true;
+    }
+    return ligne.est_menu
+      ? (this.platsDuMenu().get(ligne.id) ?? []).some((p) => p.servie_le !== null)
+      : ligne.servie_le !== null;
+  });
+
   openAnnulerLigne(ligne: LigneCommandeClient): void {
     this.ligneCible.set(ligne);
     this.annulerLigneForm.reset({ motif: '', sort: 'remise_en_stock' });
@@ -440,7 +596,7 @@ export class CommandeVenteDetailPage implements OnInit {
       return;
     }
     const value = this.annulerLigneForm.getRawValue();
-    const payload = this.estServie()
+    const payload = this.stockDecharge()
       ? { motif: value.motif, sort: value.sort }
       : { motif: value.motif };
     this.busy.set(true);
@@ -683,9 +839,14 @@ export class CommandeVenteDetailPage implements OnInit {
 interface LignePanier {
   produitId: number;
   libelle: string;
+  /** Pour un menu : prix de la carte + suppléments des plats choisis. */
   prix: number;
   quantite: number;
   commentaire: string;
+  /** Plats choisis, quand la ligne est un menu. */
+  choix?: { section_id: number; produit_id: number }[];
+  /** Résumé lisible des choix (« Salade · Côte de bœuf »). */
+  detail?: string;
 }
 
 /** Un envoi en cuisine, tel qu'affiché sur le ticket. */

@@ -17,12 +17,27 @@ export interface MenuPublicPointDeVente {
   type: string;
 }
 
+export interface MenuPublicChoix {
+  libelle: string;
+  /** Ajouté au prix du menu quand ce plat est choisi (0 le plus souvent). */
+  supplement: number;
+}
+
+export interface MenuPublicSection {
+  libelle: string;
+  nombre_choix: number;
+  choix: MenuPublicChoix[];
+}
+
 export interface MenuPublicProduit {
   libelle: string;
   description: string | null;
   allergenes: string | null;
   photo_url: string | null;
   prix: number;
+  est_menu: boolean;
+  /** Ce qu'on peut prendre dans un menu, section par section. Vide pour un plat. */
+  composition: MenuPublicSection[];
 }
 
 export interface MenuPublicCategorie {
