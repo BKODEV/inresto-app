@@ -83,4 +83,28 @@ describe('RechercheSelectComponent', () => {
 
     expect(fixture.nativeElement.querySelector('.rs-vide').textContent.trim()).toBe('Aucun résultat');
   });
+
+  it('place la liste à l’écran sous le champ, hors de tout conteneur', () => {
+    const fixture = creer();
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+    input.getBoundingClientRect = () => ({ top: 100, bottom: 142, left: 30, width: 300, height: 42, right: 330, x: 30, y: 100, toJSON: () => ({}) });
+    saisir(fixture, '');
+
+    const liste: HTMLElement = fixture.nativeElement.querySelector('.rs-liste');
+    expect(liste.style.top).toBe('146px');
+    expect(liste.style.left).toBe('30px');
+    expect(liste.style.width).toBe('300px');
+  });
+
+  it('ouvre la liste vers le haut quand la place manque en bas', () => {
+    const fixture = creer();
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
+    const bas = window.innerHeight - 20;
+    input.getBoundingClientRect = () => ({ top: bas - 42, bottom: bas, left: 0, width: 200, height: 42, right: 200, x: 0, y: bas - 42, toJSON: () => ({}) });
+    saisir(fixture, '');
+
+    const liste: HTMLElement = fixture.nativeElement.querySelector('.rs-liste');
+    expect(liste.style.top).toBe('');
+    expect(liste.style.bottom).toBe(`${20 + 42 + 4}px`);
+  });
 });

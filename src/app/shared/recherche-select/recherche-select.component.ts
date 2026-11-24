@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  DestroyRef,
   ElementRef,
   computed,
   inject,
@@ -50,6 +51,7 @@ export function normaliserRecherche(texte: string): string {
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
     '(document:mousedown)': 'clicDocument($event)',
+    '(window:resize)': 'positionner()',
   },
   template: `
     <div class="rs" [class.rs-ouvert]="ouvert()">
@@ -67,7 +69,15 @@ export function normaliserRecherche(texte: string): string {
         (keydown)="clavier($event)"
       />
       @if (ouvert()) {
-        <ul class="rs-liste" role="listbox">
+        <ul
+          class="rs-liste"
+          role="listbox"
+          [style.top.px]="position().haut"
+          [style.bottom.px]="position().bas"
+          [style.left.px]="position().gauche"
+          [style.width.px]="position().largeur"
+          [style.max-height.px]="position().hauteurMax"
+        >
           @for (g of groupes(); track g.groupe) {
             @if (g.groupe) {
               <li class="rs-groupe" role="presentation">{{ g.groupe }}</li>
@@ -100,13 +110,11 @@ export function normaliserRecherche(texte: string): string {
       display: block;
       position: relative;
     }
+    /* Fixe par rapport à l'écran : un conteneur qui défile ou coupe son
+       contenu (carte, tiroir) ne peut plus masquer la liste. */
     .rs-liste {
-      position: absolute;
-      z-index: 30;
-      top: calc(100% + 4px);
-      left: 0;
-      right: 0;
-      max-height: 280px;
+      position: fixed;
+      z-index: 1000;
       overflow-y: auto;
       margin: 0;
       padding: 4px 0;
@@ -151,6 +159,16 @@ export function normaliserRecherche(texte: string): string {
 export class RechercheSelectComponent<T> {
   private readonly hote = inject(ElementRef<HTMLElement>);
 
+  constructor() {
+    // Capture : un défilement dans un conteneur interne ne remonte pas jusqu'au
+    // document, et la liste resterait clouée à l'ancienne position du champ.
+    if (typeof document !== 'undefined') {
+      const suivre = (): void => this.positionner();
+      document.addEventListener('scroll', suivre, true);
+      inject(DestroyRef).onDestroy(() => document.removeEventListener('scroll', suivre, true));
+    }
+  }
+
   readonly options = input.required<OptionRecherche<T>[]>();
   readonly placeholder = input('Rechercher…');
   readonly videMessage = input('Aucun résultat');
@@ -162,6 +180,13 @@ export class RechercheSelectComponent<T> {
   readonly choisi = output<T>();
 
   readonly ouvert = signal(false);
+  readonly position = signal<{ haut: number | null; bas: number | null; gauche: number; largeur: number; hauteurMax: number }>({
+    haut: null,
+    bas: null,
+    gauche: 0,
+    largeur: 0,
+    hauteurMax: 280,
+  });
   readonly recherche = signal('');
   readonly indexActif = signal(0);
   private readonly enSaisie = signal(false);
@@ -198,7 +223,34 @@ export class RechercheSelectComponent<T> {
     this.recherche.set('');
     this.enSaisie.set(true);
     this.indexActif.set(0);
+    this.positionner(true);
     this.ouvert.set(true);
+  }
+
+  /**
+   * Place la liste sous le champ, ou au-dessus quand la place manque en bas
+   * de l'écran (champ en fin de page, clavier mobile ouvert).
+   */
+  positionner(force = false): void {
+    if ((!force && !this.ouvert()) || typeof window === 'undefined') {
+      return;
+    }
+    const champ = this.hote.nativeElement.querySelector('input')?.getBoundingClientRect();
+    if (!champ) {
+      return;
+    }
+    const marge = 8;
+    const ecart = 4;
+    const dessous = window.innerHeight - champ.bottom - marge;
+    const dessus = champ.top - marge;
+    const enHaut = dessous < 200 && dessus > dessous;
+    this.position.set({
+      haut: enHaut ? null : champ.bottom + ecart,
+      bas: enHaut ? window.innerHeight - champ.top + ecart : null,
+      gauche: champ.left,
+      largeur: champ.width,
+      hauteurMax: Math.max(120, Math.min(280, (enHaut ? dessus : dessous) - ecart)),
+    });
   }
 
   fermer(): void {
@@ -211,6 +263,9 @@ export class RechercheSelectComponent<T> {
     this.recherche.set(texte);
     this.enSaisie.set(true);
     this.indexActif.set(0);
+    if (!this.ouvert()) {
+      this.positionner(true);
+    }
     this.ouvert.set(true);
   }
 
