@@ -83,12 +83,12 @@ export class EtatStockPage {
     this.loading.set(true);
     this.listError.set(null);
     this.service
-      .list({ site_id: siteId, sous_seuil: sousSeuil })
+      .etat({ site_id: siteId, sous_seuil: sousSeuil })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (page) => {
-          this.items.set(page.stocks);
-          this.totalValorise.set(page.total_valorise);
+        next: (etat) => {
+          this.items.set(etat.stocks);
+          this.totalValorise.set(etat.total_valorise);
           this.loading.set(false);
         },
         error: (err: HttpErrorResponse) => {

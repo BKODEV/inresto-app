@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 import { ApiResponse, Pagination, Statut } from '../api.types';
+import { toutesLesPages } from '../pagination.util';
 import {
   ApercuChangementUnite,
   ChangementUnitePayload,
@@ -29,8 +30,9 @@ export class MatierePremiereService {
   private readonly http = inject(HttpClient);
   private readonly base = `${environment.apiUrl}/matieres-premieres`;
 
+  /** Toutes les matières répondant aux filtres, toutes pages confondues. */
   list(filters: MatierePremiereFilters = {}): Observable<MatierePremiere[]> {
-    let params = new HttpParams().set('per_page', filters.per_page ?? 100);
+    let params = new HttpParams().set('per_page', filters.per_page ?? 200);
     if (filters.libelle) {
       params = params.set('libelle', filters.libelle);
     }
@@ -40,9 +42,11 @@ export class MatierePremiereService {
     if (filters.statut) {
       params = params.set('statut', filters.statut);
     }
-    return this.http
-      .get<ApiResponse<MatierePremiereIndex>>(this.base, { params })
-      .pipe(map((r) => r.data.matieres_premieres));
+    return toutesLesPages((page) =>
+      this.http
+        .get<ApiResponse<MatierePremiereIndex>>(this.base, { params: params.set('page', page) })
+        .pipe(map((r) => ({ items: r.data.matieres_premieres, pagination: r.data.pagination }))),
+    );
   }
 
   get(id: number): Observable<MatierePremiere> {

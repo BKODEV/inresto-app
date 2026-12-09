@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 import { ApiResponse, Pagination } from '../api.types';
+import { toutesLesPages } from '../pagination.util';
 import { Stock } from './stock.model';
 import { MouvementStock, MouvementType } from './mouvement-stock.model';
 
@@ -17,9 +18,15 @@ export interface StockFilters {
 
 export interface StockPage {
   stocks: Stock[];
-  /** Somme des valeurs de la page courante (pas du parc entier). */
+  /** Valeur de tout le stock filtré, toutes pages confondues. */
   total_valorise: number;
   pagination: Pagination;
+}
+
+/** L'état du stock en entier : toutes les lignes et leur valeur totale. */
+export interface EtatStock {
+  stocks: Stock[];
+  total_valorise: number;
 }
 
 export interface MouvementFilters {
@@ -59,6 +66,19 @@ export class StockService {
       params = params.set('page', filters.page);
     }
     return this.http.get<ApiResponse<StockPage>>(this.base, { params }).pipe(map((r) => r.data));
+  }
+
+  /** Toutes les lignes de stock répondant aux filtres, toutes pages confondues. */
+  etat(filters: Omit<StockFilters, 'page' | 'per_page'> = {}): Observable<EtatStock> {
+    let total = 0;
+    return toutesLesPages((page) =>
+      this.list({ ...filters, per_page: 200, page }).pipe(
+        map((p) => {
+          total = p.total_valorise;
+          return { items: p.stocks, pagination: p.pagination };
+        }),
+      ),
+    ).pipe(map((stocks) => ({ stocks, total_valorise: total })));
   }
 
   /** Journal des mouvements, du plus récent au plus ancien. */
