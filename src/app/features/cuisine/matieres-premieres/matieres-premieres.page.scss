@@ -42,3 +42,42 @@
     accent-color: var(--blue);
   }
 }
+
+.btn-unite {
+  margin-top: 8px;
+  align-self: flex-start;
+}
+
+.unite-intro {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--text-dim);
+  line-height: 1.5;
+}
+
+.conversion {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+  color: var(--text-dim);
+
+  .field-input {
+    width: 120px;
+  }
+}
+
+.apercu {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.apercu-liste {
+  margin: 0;
+  padding-left: 18px;
+  font-size: var(--text-sm);
+  color: var(--text-dim);
+  line-height: 1.7;
+}

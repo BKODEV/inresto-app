@@ -124,7 +124,11 @@
   <div class="drawer" role="dialog" aria-modal="true">
     <div class="drawer-header">
       <h2 class="drawer-title">
-        {{ editingItem() ? 'Modifier la matière première' : 'Nouvelle matière première' }}
+        @if (mode() === 'unite') {
+          Changer l'unité de stockage
+        } @else {
+          {{ editingItem() ? 'Modifier la matière première' : 'Nouvelle matière première' }}
+        }
       </h2>
       <button class="btn-icon" type="button" (click)="closeDrawer()">
         <svg
@@ -143,79 +147,215 @@
       </button>
     </div>
 
-    <form class="drawer-body" [formGroup]="form" (ngSubmit)="save()" novalidate>
-      @if (formError()) {
-        <div class="alert-error" style="margin-bottom: 16px">{{ formError() }}</div>
-      }
-      <label class="field-label">
-        <span class="field-text">Libellé <span class="required">*</span></span>
-        <input
-          class="field-input"
-          type="text"
-          formControlName="libelle"
-          placeholder="Ex : Farine T55"
-          autocomplete="off"
-        />
-        @if (form.controls.libelle.touched && form.controls.libelle.invalid) {
-          <span class="field-error">Le libellé est requis.</span>
+    @if (mode() === 'formulaire') {
+      <form class="drawer-body" [formGroup]="form" (ngSubmit)="save()" novalidate>
+        @if (formError()) {
+          <div class="alert-error" style="margin-bottom: 16px">{{ formError() }}</div>
         }
-      </label>
-      <label class="field-label" style="margin-top: 16px">
-        <span class="field-text">Catégorie <span class="required">*</span></span>
-        <select class="field-select" formControlName="categorie_id">
-          <option [ngValue]="null" disabled>Sélectionner…</option>
-          @for (cat of categories(); track cat.id) {
-            <option [ngValue]="cat.id">{{ cat.libelle }}</option>
+        <label class="field-label">
+          <span class="field-text">Libellé <span class="required">*</span></span>
+          <input
+            class="field-input"
+            type="text"
+            formControlName="libelle"
+            placeholder="Ex : Farine T55"
+            autocomplete="off"
+          />
+          @if (form.controls.libelle.touched && form.controls.libelle.invalid) {
+            <span class="field-error">Le libellé est requis.</span>
           }
-        </select>
-        @if (form.controls.categorie_id.touched && form.controls.categorie_id.invalid) {
-          <span class="field-error">La catégorie est requise.</span>
-        }
-      </label>
-      <label class="field-label" style="margin-top: 16px">
-        <span class="field-text">Unité de mesure <span class="required">*</span></span>
-        <select class="field-select" formControlName="unite_de_mesure_id">
-          <option [ngValue]="null" disabled>Sélectionner…</option>
-          @for (unite of unites(); track unite.id) {
-            <option [ngValue]="unite.id">{{ unite.libelle }} ({{ unite.symbole }})</option>
+        </label>
+        <label class="field-label" style="margin-top: 16px">
+          <span class="field-text">Catégorie <span class="required">*</span></span>
+          <select class="field-select" formControlName="categorie_id">
+            <option [ngValue]="null" disabled>Sélectionner…</option>
+            @for (cat of categories(); track cat.id) {
+              <option [ngValue]="cat.id">{{ cat.libelle }}</option>
+            }
+          </select>
+          @if (form.controls.categorie_id.touched && form.controls.categorie_id.invalid) {
+            <span class="field-error">La catégorie est requise.</span>
           }
-        </select>
-        @if (form.controls.unite_de_mesure_id.touched && form.controls.unite_de_mesure_id.invalid) {
-          <span class="field-error">L'unité de mesure est requise.</span>
+        </label>
+        <label class="field-label" style="margin-top: 16px">
+          <span class="field-text">Unité de mesure <span class="required">*</span></span>
+          <select class="field-select" formControlName="unite_de_mesure_id">
+            <option [ngValue]="null" disabled>Sélectionner…</option>
+            @for (unite of unites(); track unite.id) {
+              <option [ngValue]="unite.id">{{ unite.libelle }} ({{ unite.symbole }})</option>
+            }
+          </select>
+          @if (
+            form.controls.unite_de_mesure_id.touched && form.controls.unite_de_mesure_id.invalid
+          ) {
+            <span class="field-error">L'unité de mesure est requise.</span>
+          }
+          @if (editingItem()?.unite_verrouillee) {
+            <span class="field-hint">
+              Matière déjà utilisée (stock, fiches, catalogue…) : son unité ne change qu'avec un
+              facteur de conversion.
+            </span>
+          }
+        </label>
+        @if (editingItem()?.unite_verrouillee && peutChangerUnite()) {
+          <button
+            class="btn btn-secondary btn-unite"
+            type="button"
+            (click)="ouvrirChangementUnite()"
+          >
+            Changer l'unité…
+          </button>
         }
-      </label>
-      <label class="field-label" style="margin-top: 16px">
-        <span class="field-text">Seuil d'alerte de stock</span>
-        <input
-          class="field-input"
-          type="number"
-          min="0"
-          step="0.001"
-          formControlName="seuil_alerte_stock"
-          placeholder="0"
-        />
-      </label>
-      <label class="field-checkbox" style="margin-top: 16px">
-        <input type="checkbox" formControlName="gestion_peremption" />
-        <span class="field-text">Gérer la péremption</span>
-      </label>
-      <label class="field-label" style="margin-top: 16px">
-        <span class="field-text">Statut</span>
-        <select class="field-select" formControlName="statut">
-          <option value="actif">Actif</option>
-          <option value="inactif">Inactif</option>
-        </select>
-      </label>
-    </form>
+        <label class="field-label" style="margin-top: 16px">
+          <span class="field-text">Seuil d'alerte de stock</span>
+          <input
+            class="field-input"
+            type="number"
+            min="0"
+            step="0.001"
+            formControlName="seuil_alerte_stock"
+            placeholder="0"
+          />
+        </label>
+        <label class="field-checkbox" style="margin-top: 16px">
+          <input type="checkbox" formControlName="gestion_peremption" />
+          <span class="field-text">Gérer la péremption</span>
+        </label>
+        <label class="field-label" style="margin-top: 16px">
+          <span class="field-text">Statut</span>
+          <select class="field-select" formControlName="statut">
+            <option value="actif">Actif</option>
+            <option value="inactif">Inactif</option>
+          </select>
+        </label>
+      </form>
 
-    <div class="drawer-footer">
-      <button class="btn btn-secondary" type="button" (click)="closeDrawer()">Annuler</button>
-      <button class="btn btn-primary" type="button" [disabled]="saving()" (click)="save()">
-        @if (saving()) {
-          <span class="spinner" style="width: 14px; height: 14px"></span>
+      <div class="drawer-footer">
+        <button class="btn btn-secondary" type="button" (click)="closeDrawer()">Annuler</button>
+        <button class="btn btn-primary" type="button" [disabled]="saving()" (click)="save()">
+          @if (saving()) {
+            <span class="spinner" style="width: 14px; height: 14px"></span>
+          }
+          {{ editingItem() ? 'Enregistrer' : 'Créer' }}
+        </button>
+      </div>
+    } @else {
+      <form class="drawer-body" [formGroup]="uniteForm" (ngSubmit)="voirApercu()" novalidate>
+        @if (uniteError()) {
+          <div class="alert-error" style="margin-bottom: 16px">{{ uniteError() }}</div>
         }
-        {{ editingItem() ? 'Enregistrer' : 'Créer' }}
-      </button>
-    </div>
+        <p class="unite-intro">
+          <strong>{{ editingItem()?.libelle }}</strong> est suivie en
+          <strong>{{ editingItem()?.unite?.symbole }}</strong>. Le stock, le PMP, le seuil d'alerte,
+          les fiches techniques, les sous-recettes, le catalogue fournisseur et les inventaires en
+          cours seront convertis. L'historique reste dans l'ancienne unité.
+        </p>
+        <label class="field-label" style="margin-top: 16px">
+          <span class="field-text">Nouvelle unité <span class="required">*</span></span>
+          <select class="field-select" formControlName="unite_de_mesure_id">
+            <option [ngValue]="null" disabled>Sélectionner…</option>
+            @for (unite of autresUnites(); track unite.id) {
+              <option [ngValue]="unite.id">{{ unite.libelle }} ({{ unite.symbole }})</option>
+            }
+          </select>
+        </label>
+        <label class="field-label" style="margin-top: 16px">
+          <span class="field-text">Conversion <span class="required">*</span></span>
+          <span class="conversion">
+            1 {{ editingItem()?.unite?.symbole }} =
+            <input
+              class="field-input"
+              type="number"
+              min="0"
+              step="any"
+              formControlName="facteur"
+              placeholder="Ex : 2"
+            />
+            {{ symboleNouvelleUnite() }}
+          </span>
+          @if (uniteForm.controls.facteur.touched && uniteForm.controls.facteur.invalid) {
+            <span class="field-error">Le facteur doit être strictement positif.</span>
+          }
+        </label>
+
+        @if (apercu(); as a) {
+          <div class="apercu">
+            @if (a.stocks.length > 0) {
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Site</th>
+                    <th>Stock</th>
+                    <th>PMP</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (s of a.stocks; track s.site) {
+                    <tr>
+                      <td>{{ s.site }}</td>
+                      <td class="td-mono">
+                        {{ s.stock_avant | qte }} {{ a.ancienne_unite.symbole }} →
+                        {{ s.stock_apres | qte }} {{ a.nouvelle_unite.symbole }}
+                      </td>
+                      <td class="td-mono">
+                        {{ s.pmp_avant | coutUnitaire }} → {{ s.pmp_apres | coutUnitaire }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            }
+            <ul class="apercu-liste">
+              <li>
+                Seuil d'alerte : {{ a.seuil_alerte.avant | qte }} → {{ a.seuil_alerte.apres | qte }}
+              </li>
+              <li>{{ a.fiches_techniques }} fiche(s) technique(s), toutes versions</li>
+              <li>{{ a.sous_recettes }} sous-recette(s)</li>
+              <li>{{ a.catalogue_fournisseur }} ligne(s) de catalogue fournisseur</li>
+              <li>{{ a.inventaires_en_cours }} ligne(s) d'inventaire en cours</li>
+            </ul>
+            @if (a.quantites_perdues.length > 0) {
+              <div class="alert-error">
+                Ce facteur ramènerait des quantités à zéro, le changement sera refusé :
+                <ul>
+                  @for (q of a.quantites_perdues; track q) {
+                    <li>{{ q }}</li>
+                  }
+                </ul>
+              </div>
+            }
+          </div>
+        }
+      </form>
+
+      <div class="drawer-footer">
+        <button class="btn btn-secondary" type="button" (click)="retourFormulaire()">Retour</button>
+        @if (apercu(); as a) {
+          <button
+            class="btn btn-danger"
+            type="button"
+            [disabled]="changementEnCours() || a.quantites_perdues.length > 0"
+            (click)="changerUnite()"
+          >
+            @if (changementEnCours()) {
+              <span class="spinner" style="width: 14px; height: 14px"></span>
+            }
+            Changer l'unité
+          </button>
+        } @else {
+          <button
+            class="btn btn-primary"
+            type="button"
+            [disabled]="apercuEnCours()"
+            (click)="voirApercu()"
+          >
+            @if (apercuEnCours()) {
+              <span class="spinner" style="width: 14px; height: 14px"></span>
+            }
+            Voir l'effet
+          </button>
+        }
+      </div>
+    }
   </div>
 }

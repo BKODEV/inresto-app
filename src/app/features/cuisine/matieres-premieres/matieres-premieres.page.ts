@@ -3,6 +3,7 @@ import {
   Component,
   DestroyRef,
   OnInit,
+  computed,
   inject,
   signal,
 } from '@angular/core';
@@ -11,7 +12,10 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 
 import { MatierePremiereService } from '../../../core/api/matiere-premiere/matiere-premiere.service';
-import { MatierePremiere } from '../../../core/api/matiere-premiere/matiere-premiere.model';
+import {
+  ApercuChangementUnite,
+  MatierePremiere,
+} from '../../../core/api/matiere-premiere/matiere-premiere.model';
 import { CategorieMatierePremièreService } from '../../../core/api/categorie-matiere-premiere/categorie-matiere-premiere.service';
 import { CategorieMatierePremiere } from '../../../core/api/categorie-matiere-premiere/categorie-matiere-premiere.model';
 import { UniteDeMesureService } from '../../../core/api/unite-de-mesure/unite-de-mesure.service';
@@ -20,6 +24,10 @@ import { Statut } from '../../../core/api/api.types';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { QuantitePipe, CoutUnitairePipe } from '../../../shared/format/nombre.pipes';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { AuthService } from '../../../core/auth/auth.service';
+
+/** Le tiroir édite la matière, ou change son unité avec un facteur de conversion. */
+type ModeTiroir = 'formulaire' | 'unite';
 
 @Component({
   selector: 'app-matieres-premieres-page',
@@ -36,6 +44,7 @@ export class MatieresPremieresPage implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly destroyRef = inject(DestroyRef);
   private readonly alertes = inject(AlerteService);
+  private readonly auth = inject(AuthService);
 
   readonly items = signal<MatierePremiere[]>([]);
   readonly categories = signal<CategorieMatierePremiere[]>([]);
@@ -47,6 +56,20 @@ export class MatieresPremieresPage implements OnInit {
   readonly formError = signal<string | null>(null);
   readonly deletingId = signal<number | null>(null);
 
+  readonly mode = signal<ModeTiroir>('formulaire');
+  readonly peutChangerUnite = computed(() =>
+    this.auth.hasPermission('matiere-premiere.changer_unite'),
+  );
+  readonly apercu = signal<ApercuChangementUnite | null>(null);
+  readonly apercuEnCours = signal(false);
+  readonly changementEnCours = signal(false);
+  readonly uniteError = signal<string | null>(null);
+  /** Unités proposées pour le changement : toutes sauf l'unité actuelle. */
+  readonly autresUnites = computed(() =>
+    this.unites().filter((u) => u.id !== this.editingItem()?.unite_de_mesure_id),
+  );
+  readonly nouvelleUnite = signal<number | null>(null);
+
   readonly form = this.fb.nonNullable.group({
     libelle: ['', [Validators.required, Validators.maxLength(255)]],
     categorie_id: [null as number | null, [Validators.required]],
@@ -55,6 +78,25 @@ export class MatieresPremieresPage implements OnInit {
     gestion_peremption: [false],
     statut: ['actif' as Statut],
   });
+
+  /** 1 unité actuelle = `facteur` unités nouvelles. */
+  readonly uniteForm = this.fb.nonNullable.group({
+    unite_de_mesure_id: [null as number | null, [Validators.required]],
+    facteur: [null as number | null, [Validators.required, Validators.min(0.000001)]],
+  });
+
+  constructor() {
+    // Un aperçu ne vaut que pour les valeurs qui l'ont produit.
+    this.uniteForm.valueChanges.pipe(takeUntilDestroyed()).subscribe((valeur) => {
+      this.apercu.set(null);
+      this.uniteError.set(null);
+      this.nouvelleUnite.set(valeur.unite_de_mesure_id ?? null);
+    });
+  }
+
+  readonly symboleNouvelleUnite = computed(
+    () => this.unites().find((u) => u.id === this.nouvelleUnite())?.symbole ?? '…',
+  );
 
   ngOnInit(): void {
     this.load();
@@ -84,6 +126,8 @@ export class MatieresPremieresPage implements OnInit {
 
   openCreate(): void {
     this.editingItem.set(null);
+    this.mode.set('formulaire');
+    this.form.controls.unite_de_mesure_id.enable();
     this.form.reset({
       libelle: '',
       categorie_id: null,
@@ -98,6 +142,7 @@ export class MatieresPremieresPage implements OnInit {
 
   openEdit(item: MatierePremiere): void {
     this.editingItem.set(item);
+    this.mode.set('formulaire');
     this.form.reset({
       libelle: item.libelle,
       categorie_id: item.categorie_id,
@@ -106,8 +151,102 @@ export class MatieresPremieresPage implements OnInit {
       gestion_peremption: item.gestion_peremption,
       statut: item.statut,
     });
+    // Unité verrouillée : elle ne change qu'avec un facteur de conversion.
+    if (item.unite_verrouillee) {
+      this.form.controls.unite_de_mesure_id.disable();
+    } else {
+      this.form.controls.unite_de_mesure_id.enable();
+    }
     this.formError.set(null);
     this.drawerOpen.set(true);
+  }
+
+  ouvrirChangementUnite(): void {
+    this.uniteForm.reset({ unite_de_mesure_id: null, facteur: null });
+    this.apercu.set(null);
+    this.uniteError.set(null);
+    this.mode.set('unite');
+  }
+
+  retourFormulaire(): void {
+    this.mode.set('formulaire');
+  }
+
+  voirApercu(): void {
+    const item = this.editingItem();
+    if (!item || this.uniteForm.invalid || this.apercuEnCours()) {
+      this.uniteForm.markAllAsTouched();
+      return;
+    }
+
+    const raw = this.uniteForm.getRawValue();
+    this.apercuEnCours.set(true);
+    this.uniteError.set(null);
+    this.service
+      .apercuChangementUnite(item.id, {
+        unite_de_mesure_id: raw.unite_de_mesure_id!,
+        facteur: raw.facteur!,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (apercu) => {
+          this.apercu.set(apercu);
+          this.apercuEnCours.set(false);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.apercuEnCours.set(false);
+          this.uniteError.set(apiErrorMessage(err, "L'aperçu n'a pas pu être calculé."));
+        },
+      });
+  }
+
+  async changerUnite(): Promise<void> {
+    const item = this.editingItem();
+    const apercu = this.apercu();
+    if (!item || !apercu || apercu.quantites_perdues.length > 0 || this.changementEnCours()) {
+      return;
+    }
+
+    const confirme = await this.alertes.confirmer({
+      titre: "Changer l'unité de stockage ?",
+      texte:
+        "Stock, PMP, fiches techniques, sous-recettes et catalogue seront convertis. L'historique (mouvements, réceptions, inventaires clôturés) reste dans l'ancienne unité.",
+      recap: [
+        { label: 'Matière', valeur: item.libelle },
+        {
+          label: 'Conversion',
+          valeur: `1 ${apercu.ancienne_unite.symbole} = ${apercu.facteur} ${apercu.nouvelle_unite.symbole}`,
+        },
+      ],
+      confirmer: "Changer l'unité",
+      danger: true,
+    });
+    if (!confirme) {
+      return;
+    }
+
+    this.changementEnCours.set(true);
+    this.service
+      .changerUnite(item.id, {
+        unite_de_mesure_id: apercu.nouvelle_unite.id,
+        facteur: apercu.facteur,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (saved) => {
+          this.changementEnCours.set(false);
+          // Stock et PMP affichés dans la liste ont changé : on la relit.
+          this.load();
+          this.openEdit(saved);
+          this.alertes.succes(
+            `${saved.libelle} est désormais suivie en ${saved.unite?.symbole ?? apercu.nouvelle_unite.symbole}.`,
+          );
+        },
+        error: (err: HttpErrorResponse) => {
+          this.changementEnCours.set(false);
+          this.uniteError.set(apiErrorMessage(err, "L'unité n'a pas pu être changée."));
+        },
+      });
   }
 
   closeDrawer(): void {

@@ -5,6 +5,8 @@ import { Observable, map } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { ApiResponse, Pagination, Statut } from '../api.types';
 import {
+  ApercuChangementUnite,
+  ChangementUnitePayload,
   CreateMatierePremierePayload,
   MatierePremiere,
   UpdateMatierePremierePayload,
@@ -58,6 +60,26 @@ export class MatierePremiereService {
   update(id: number, payload: UpdateMatierePremierePayload): Observable<MatierePremiere> {
     return this.http
       .put<ApiResponse<MatierePremiere>>(`${this.base}/${id}`, payload)
+      .pipe(map((r) => r.data));
+  }
+
+  /** Effet d'un changement d'unité (stock, PMP, fiches…), sans rien écrire. */
+  apercuChangementUnite(
+    id: number,
+    payload: ChangementUnitePayload,
+  ): Observable<ApercuChangementUnite> {
+    return this.http
+      .post<ApiResponse<ApercuChangementUnite>>(
+        `${this.base}/${id}/changement-unite/apercu`,
+        payload,
+      )
+      .pipe(map((r) => r.data));
+  }
+
+  /** Change l'unité en convertissant stock, PMP, fiches, sous-recettes et catalogue. */
+  changerUnite(id: number, payload: ChangementUnitePayload): Observable<MatierePremiere> {
+    return this.http
+      .post<ApiResponse<MatierePremiere>>(`${this.base}/${id}/changement-unite`, payload)
       .pipe(map((r) => r.data));
   }
 
