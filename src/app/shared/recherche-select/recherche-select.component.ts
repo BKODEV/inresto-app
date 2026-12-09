@@ -25,12 +25,17 @@ interface GroupeAffiche<T> {
   options: { option: OptionRecherche<T>; index: number }[];
 }
 
-/** Minuscules, sans accents : « Côte » se trouve en tapant « cote ». */
+/**
+ * Minuscules, sans accents ni ligatures : « Côte » se trouve en tapant « cote »,
+ * « Bœuf » en tapant « boeuf ».
+ */
 export function normaliserRecherche(texte: string): string {
   return texte
     .normalize('NFD')
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
+    .replace(/œ/g, 'oe')
+    .replace(/æ/g, 'ae')
     .trim();
 }
 
@@ -180,7 +185,13 @@ export class RechercheSelectComponent<T> {
   readonly choisi = output<T>();
 
   readonly ouvert = signal(false);
-  readonly position = signal<{ haut: number | null; bas: number | null; gauche: number; largeur: number; hauteurMax: number }>({
+  readonly position = signal<{
+    haut: number | null;
+    bas: number | null;
+    gauche: number;
+    largeur: number;
+    hauteurMax: number;
+  }>({
     haut: null,
     bas: null,
     gauche: 0,
@@ -196,7 +207,9 @@ export class RechercheSelectComponent<T> {
     const options = this.options();
     return terme === ''
       ? options
-      : options.filter((o) => normaliserRecherche(`${o.libelle} ${o.groupe ?? ''}`).includes(terme));
+      : options.filter((o) =>
+          normaliserRecherche(`${o.libelle} ${o.groupe ?? ''}`).includes(terme),
+        );
   });
 
   readonly groupes = computed<GroupeAffiche<T>[]>(() => {
@@ -216,7 +229,9 @@ export class RechercheSelectComponent<T> {
       return this.recherche();
     }
     const courante = this.valeur();
-    return courante === null ? '' : (this.options().find((o) => o.valeur === courante)?.libelle ?? '');
+    return courante === null
+      ? ''
+      : (this.options().find((o) => o.valeur === courante)?.libelle ?? '');
   });
 
   ouvrir(): void {

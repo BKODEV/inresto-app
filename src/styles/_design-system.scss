@@ -801,3 +801,58 @@
     --transition-slow: 0s;
   }
 }
+
+// ── Listes : barre de filtres et colonnes triables (shared/liste) ──────────
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-5);
+
+  .field-select {
+    width: auto;
+    min-width: 160px;
+  }
+
+  .filter-search {
+    flex: 1;
+    min-width: 240px;
+  }
+}
+
+.filters-compte {
+  font-size: var(--text-sm);
+  color: var(--text-mute);
+  white-space: nowrap;
+}
+
+.data-table thead th.th-tri {
+  cursor: pointer;
+  user-select: none;
+
+  &:hover {
+    color: var(--text-dim);
+  }
+
+  .tri-fleche {
+    margin-left: 6px;
+    opacity: 0.35;
+    font-size: 0.85em;
+  }
+
+  &.th-tri-actif {
+    color: var(--text);
+
+    .tri-fleche {
+      opacity: 1;
+    }
+  }
+}
+
+// Ligne affichée quand la recherche ou les filtres ne laissent rien.
+.data-table tbody td.td-aucun {
+  text-align: center;
+  color: var(--text-mute);
+  padding: var(--space-6) 16px;
+}

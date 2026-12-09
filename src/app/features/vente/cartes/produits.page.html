@@ -20,6 +20,49 @@
       <span class="empty-message">Créez votre premier produit.</span>
     </div>
   } @else {
+    <app-barre-filtres
+      [liste]="liste"
+      [total]="items().length"
+      placeholder="Rechercher un produit, une catégorie…"
+    >
+      <select
+        class="field-select"
+        [value]="liste.filtre('categorie')"
+        (change)="liste.filtrer('categorie', $any($event.target).value)"
+      >
+        <option value="">Toutes les catégories</option>
+        @for (cat of categories(); track cat.id) {
+          <option [value]="cat.id">{{ cat.libelle }}</option>
+        }
+      </select>
+      <select
+        class="field-select"
+        [value]="liste.filtre('type')"
+        (change)="liste.filtrer('type', $any($event.target).value)"
+      >
+        <option value="">Plats et menus</option>
+        <option value="plat">Plats</option>
+        <option value="menu">Menus</option>
+      </select>
+      <select
+        class="field-select"
+        [value]="liste.filtre('statut')"
+        (change)="liste.filtrer('statut', $any($event.target).value)"
+      >
+        <option value="">Tous les statuts</option>
+        <option value="actif">Actifs</option>
+        <option value="inactif">Inactifs</option>
+      </select>
+      <select
+        class="field-select"
+        [value]="liste.filtre('photo')"
+        (change)="liste.filtrer('photo', $any($event.target).value)"
+      >
+        <option value="">Avec ou sans photo</option>
+        <option value="avec">Avec photo</option>
+        <option value="sans">Sans photo</option>
+      </select>
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
@@ -27,16 +70,16 @@
             <!-- La vignette signale d'un coup d'œil les plats sans visuel :
                  c'est exactement ce qui manque au client sur le menu public. -->
             <th class="th-vignette"></th>
-            <th>#</th>
-            <th>Libellé</th>
-            <th>Catégorie</th>
-            <th>Menu</th>
-            <th>Statut</th>
+            <th appTri="id" [liste]="liste">#</th>
+            <th appTri="libelle" [liste]="liste">Libellé</th>
+            <th appTri="categorie" [liste]="liste">Catégorie</th>
+            <th appTri="type" [liste]="liste">Menu</th>
+            <th appTri="statut" [liste]="liste">Statut</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr class="row-clickable" (click)="open(item)">
               <td class="td-vignette">
                 @if (item.photo_url) {
@@ -125,6 +168,10 @@
                   </svg>
                 </button>
               </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="td-aucun">Aucun produit ne correspond à la recherche.</td>
             </tr>
           }
         </tbody>

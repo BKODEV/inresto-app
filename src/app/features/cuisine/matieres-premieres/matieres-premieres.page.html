@@ -40,23 +40,58 @@
       <span class="empty-message">Créez votre première matière première.</span>
     </div>
   } @else {
+    <app-barre-filtres
+      [liste]="liste"
+      [total]="items().length"
+      placeholder="Rechercher une matière, une catégorie…"
+    >
+      <select
+        class="field-select"
+        [value]="liste.filtre('categorie')"
+        (change)="liste.filtrer('categorie', $any($event.target).value)"
+      >
+        <option value="">Toutes les catégories</option>
+        @for (cat of categories(); track cat.id) {
+          <option [value]="cat.id">{{ cat.libelle }}</option>
+        }
+      </select>
+      <select
+        class="field-select"
+        [value]="liste.filtre('unite')"
+        (change)="liste.filtrer('unite', $any($event.target).value)"
+      >
+        <option value="">Toutes les unités</option>
+        @for (unite of unites(); track unite.id) {
+          <option [value]="unite.id">{{ unite.libelle }} ({{ unite.symbole }})</option>
+        }
+      </select>
+      <select
+        class="field-select"
+        [value]="liste.filtre('statut')"
+        (change)="liste.filtrer('statut', $any($event.target).value)"
+      >
+        <option value="">Tous les statuts</option>
+        <option value="actif">Actives</option>
+        <option value="inactif">Inactives</option>
+      </select>
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th>#</th>
-            <th>Libellé</th>
-            <th>Catégorie</th>
-            <th>Unité</th>
+            <th appTri="id" [liste]="liste">#</th>
+            <th appTri="libelle" [liste]="liste">Libellé</th>
+            <th appTri="categorie" [liste]="liste">Catégorie</th>
+            <th appTri="unite" [liste]="liste">Unité</th>
             <th>Stock courant</th>
-            <th>Seuil alerte</th>
+            <th appTri="seuil" [liste]="liste">Seuil alerte</th>
             <th>PMP</th>
-            <th>Statut</th>
+            <th appTri="statut" [liste]="liste">Statut</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr>
               <td class="td-mono">{{ item.id }}</td>
               <td class="td-primary">{{ item.libelle }}</td>
@@ -111,6 +146,10 @@
                   </svg>
                 </button>
               </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="9" class="td-aucun">Aucune matière ne correspond à la recherche.</td>
             </tr>
           }
         </tbody>

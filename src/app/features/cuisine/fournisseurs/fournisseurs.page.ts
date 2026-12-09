@@ -16,11 +16,14 @@ import { Fournisseur } from '../../../core/api/fournisseur/fournisseur.model';
 import { Statut } from '../../../core/api/api.types';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-fournisseurs-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './fournisseurs.page.html',
   styleUrl: './fournisseurs.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,6 +41,21 @@ export class FournisseursPage implements OnInit {
   readonly saving = signal(false);
   readonly formError = signal<string | null>(null);
   readonly deletingId = signal<number | null>(null);
+
+  readonly liste = new ListeFiltree<Fournisseur>({
+    source: this.items,
+    texte: (f) => [f.nom, f.telephone, f.email, f.adresse],
+    colonnes: {
+      id: (f) => f.id,
+      nom: (f) => f.nom,
+      telephone: (f) => f.telephone,
+      email: (f) => f.email,
+      delai: (f) => f.delai_livraison_jours,
+      statut: (f) => f.statut,
+    },
+    triParDefaut: { cle: 'nom', sens: 'asc' },
+    filtres: { statut: (f, v) => f.statut === v },
+  });
 
   readonly form = this.fb.nonNullable.group({
     nom: ['', [Validators.required, Validators.maxLength(255)]],

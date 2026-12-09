@@ -3,11 +3,13 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
-import { ApiResponse } from '../api.types';
+import { ApiResponse, Pagination } from '../api.types';
+import { toutesLesPages } from '../pagination.util';
 import { FicheTechnique, FicheTechniquePayload } from './fiche-technique.model';
 
 interface FicheTechniqueIndex {
   fiches_techniques: FicheTechnique[];
+  pagination: Pagination;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -21,9 +23,11 @@ export class FicheTechniqueService {
     if (produitId) {
       params = params.set('produit_id', produitId);
     }
-    return this.http
-      .get<ApiResponse<FicheTechniqueIndex>>(this.base, { params })
-      .pipe(map((r) => r.data.fiches_techniques));
+    return toutesLesPages((page) =>
+      this.http
+        .get<ApiResponse<FicheTechniqueIndex>>(this.base, { params: params.set('page', page) })
+        .pipe(map((r) => ({ items: r.data.fiches_techniques, pagination: r.data.pagination }))),
+    );
   }
 
   get(id: number): Observable<FicheTechnique> {

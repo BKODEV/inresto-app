@@ -3,11 +3,13 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
-import { ApiResponse } from '../api.types';
+import { ApiResponse, Pagination } from '../api.types';
+import { toutesLesPages } from '../pagination.util';
 import { SousRecette, SousRecettePayload } from './sous-recette.model';
 
 interface SousRecetteIndex {
   sous_recettes: SousRecette[];
+  pagination: Pagination;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -17,9 +19,11 @@ export class SousRecetteService {
 
   list(perPage = 100): Observable<SousRecette[]> {
     const params = new HttpParams().set('per_page', perPage);
-    return this.http
-      .get<ApiResponse<SousRecetteIndex>>(this.base, { params })
-      .pipe(map((r) => r.data.sous_recettes));
+    return toutesLesPages((page) =>
+      this.http
+        .get<ApiResponse<SousRecetteIndex>>(this.base, { params: params.set('page', page) })
+        .pipe(map((r) => ({ items: r.data.sous_recettes, pagination: r.data.pagination }))),
+    );
   }
 
   get(id: number): Observable<SousRecette> {

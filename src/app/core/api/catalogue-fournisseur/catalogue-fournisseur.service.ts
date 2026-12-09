@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 import { ApiResponse, Pagination } from '../api.types';
+import { toutesLesPages } from '../pagination.util';
 import {
   CatalogueFournisseur,
   CreateCatalogueFournisseurPayload,
@@ -35,9 +36,13 @@ export class CatalogueFournisseurService {
     if (filters.matiere_premiere_id) {
       params = params.set('matiere_premiere_id', filters.matiere_premiere_id);
     }
-    return this.http
-      .get<ApiResponse<CatalogueFournisseurIndex>>(this.base, { params })
-      .pipe(map((r) => r.data.catalogue));
+    return toutesLesPages((page) =>
+      this.http
+        .get<ApiResponse<CatalogueFournisseurIndex>>(this.base, {
+          params: params.set('page', page),
+        })
+        .pipe(map((r) => ({ items: r.data.catalogue, pagination: r.data.pagination }))),
+    );
   }
 
   get(id: number): Observable<CatalogueFournisseur> {
@@ -68,9 +73,10 @@ export class CatalogueFournisseurService {
    */
   sync(fournisseurId: number, lignes: SyncCatalogueLine[]): Observable<CatalogueFournisseur[]> {
     return this.http
-      .put<
-        ApiResponse<CatalogueFournisseur[]>
-      >(`${environment.apiUrl}/fournisseurs/${fournisseurId}/catalogue`, { lignes })
+      .put<ApiResponse<CatalogueFournisseur[]>>(
+        `${environment.apiUrl}/fournisseurs/${fournisseurId}/catalogue`,
+        { lignes },
+      )
       .pipe(map((r) => r.data));
   }
 }

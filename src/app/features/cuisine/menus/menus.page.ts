@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  DestroyRef,
+  OnInit,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -11,6 +19,9 @@ import { Produit } from '../../../core/api/produit/produit.model';
 import { CategorieProduitService } from '../../../core/api/categorie-produit/categorie-produit.service';
 import { CategorieProduit } from '../../../core/api/categorie-produit/categorie-produit.model';
 import { AuthService } from '../../../core/auth/auth.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 /**
  * Menus (formules) : des produits `est_menu` composés de sections. Le menu se
@@ -20,7 +31,7 @@ import { AuthService } from '../../../core/auth/auth.service';
 @Component({
   selector: 'app-menus-page',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './menus.page.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -38,6 +49,23 @@ export class MenusPage implements OnInit {
   readonly drawerOpen = signal(false);
   readonly saving = signal(false);
   readonly formError = signal<string | null>(null);
+
+  readonly liste = new ListeFiltree<Produit>({
+    source: this.menus,
+    texte: (m) => [m.libelle, m.categorie?.libelle, m.description],
+    colonnes: {
+      libelle: (m) => m.libelle,
+      categorie: (m) => m.categorie?.libelle,
+      sections: (m) => m.nombre_sections ?? 0,
+      statut: (m) => m.statut,
+    },
+    triParDefaut: { cle: 'libelle', sens: 'asc' },
+    filtres: {
+      categorie: (m, v) => m.categorie_id === Number(v),
+      composition: (m, v) => (m.nombre_sections ?? 0) > 0 === (v === 'compose'),
+      statut: (m, v) => m.statut === v,
+    },
+  });
 
   readonly peutCreer = computed(() => this.auth.hasPermission('produit.create'));
 
@@ -88,7 +116,12 @@ export class MenusPage implements OnInit {
     const { libelle, categorie_id, description } = this.form.getRawValue();
 
     this.produitService
-      .create({ libelle, categorie_id: Number(categorie_id), description: description || null, est_menu: true })
+      .create({
+        libelle,
+        categorie_id: Number(categorie_id),
+        description: description || null,
+        est_menu: true,
+      })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (menu) => {

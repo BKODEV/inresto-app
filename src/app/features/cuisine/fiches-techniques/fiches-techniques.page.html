@@ -19,20 +19,35 @@
       <span class="empty-message">Créez la fiche technique depuis un produit.</span>
     </div>
   } @else {
+    <app-barre-filtres
+      [liste]="liste"
+      [total]="items().length"
+      placeholder="Rechercher un produit…"
+    >
+      <select
+        class="field-select"
+        [value]="liste.filtre('sousRecettes')"
+        (change)="liste.filtrer('sousRecettes', $any($event.target).value)"
+      >
+        <option value="">Avec ou sans sous-recette</option>
+        <option value="avec">Avec sous-recette</option>
+        <option value="sans">Sans sous-recette</option>
+      </select>
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th>Produit</th>
-            <th class="num">Version</th>
+            <th appTri="produit" [liste]="liste">Produit</th>
+            <th class="num" appTri="version" [liste]="liste">Version</th>
             <th>Statut</th>
-            <th class="num">Coût de référence</th>
-            <th>Composition</th>
+            <th class="num" appTri="cout" [liste]="liste">Coût de référence</th>
+            <th appTri="composition" [liste]="liste">Composition</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr class="row-clickable" (click)="openProduit(item)">
               <td class="td-primary">{{ produitLibelle(item) }}</td>
               <td class="num td-mono">v{{ item.version }}</td>
@@ -86,6 +101,10 @@
                   </button>
                 }
               </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="td-aucun">Aucune fiche ne correspond à la recherche.</td>
             </tr>
           }
         </tbody>

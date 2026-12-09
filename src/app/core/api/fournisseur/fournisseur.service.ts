@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 import { ApiResponse, Pagination, Statut } from '../api.types';
+import { toutesLesPages } from '../pagination.util';
 import {
   CreateFournisseurPayload,
   Fournisseur,
@@ -34,9 +35,11 @@ export class FournisseurService {
     if (filters.statut) {
       params = params.set('statut', filters.statut);
     }
-    return this.http
-      .get<ApiResponse<FournisseurIndex>>(this.base, { params })
-      .pipe(map((r) => r.data.fournisseurs));
+    return toutesLesPages((page) =>
+      this.http
+        .get<ApiResponse<FournisseurIndex>>(this.base, { params: params.set('page', page) })
+        .pipe(map((r) => ({ items: r.data.fournisseurs, pagination: r.data.pagination }))),
+    );
   }
 
   get(id: number): Observable<Fournisseur> {

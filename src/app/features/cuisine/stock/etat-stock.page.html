@@ -54,19 +54,35 @@
       </span>
     </div>
   } @else {
+    <app-barre-filtres
+      [liste]="liste"
+      [total]="items().length"
+      placeholder="Rechercher une matière…"
+    >
+      <select
+        class="field-select"
+        [value]="liste.filtre('categorie')"
+        (change)="liste.filtrer('categorie', $any($event.target).value)"
+      >
+        <option value="">Toutes les catégories</option>
+        @for (cat of categoriesPresentes(); track cat) {
+          <option [value]="cat">{{ cat }}</option>
+        }
+      </select>
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th>Matière</th>
-            <th class="num">Stock courant</th>
-            <th class="num">Seuil</th>
-            <th class="num">PMP</th>
-            <th class="num">Valeur</th>
+            <th appTri="matiere" [liste]="liste">Matière</th>
+            <th class="num" appTri="stock" [liste]="liste">Stock courant</th>
+            <th class="num" appTri="seuil" [liste]="liste">Seuil</th>
+            <th class="num" appTri="pmp" [liste]="liste">PMP</th>
+            <th class="num" appTri="valeur" [liste]="liste">Valeur</th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr [class.row-alerte]="item.sous_seuil">
               <td class="td-primary">
                 {{ matiereLibelle(item) }}
@@ -83,12 +99,22 @@
               <td class="num td-mono">{{ formatMontant(item.pmp) }} FCFA</td>
               <td class="num td-mono">{{ formatMontant(item.valeur) }} FCFA</td>
             </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="td-aucun">Aucune matière ne correspond à la recherche.</td>
+            </tr>
           }
         </tbody>
         <tfoot>
+          @if (liste.restreinte()) {
+            <tr>
+              <td colspan="4" class="td-total-label">Lignes affichées</td>
+              <td class="num td-mono">{{ formatMontant(valeurAffichee()) }} FCFA</td>
+            </tr>
+          }
           <tr>
             <td colspan="4" class="td-total-label">
-              Total valorisé
+              Total valorisé du site
               @if (nbSousSeuil() > 0) {
                 <span class="td-dim">— {{ nbSousSeuil() }} matière(s) sous seuil</span>
               }

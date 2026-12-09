@@ -1,6 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 
-import { OptionRecherche, RechercheSelectComponent, normaliserRecherche } from './recherche-select.component';
+import {
+  OptionRecherche,
+  RechercheSelectComponent,
+  normaliserRecherche,
+} from './recherche-select.component';
 
 const OPTIONS: OptionRecherche<number>[] = [
   { valeur: 1, libelle: 'Salade avocat', groupe: 'Entrées' },
@@ -26,13 +30,15 @@ describe('RechercheSelectComponent', () => {
   }
 
   function libellesAffiches(fixture: ReturnType<typeof creer>): string[] {
-    return [...fixture.nativeElement.querySelectorAll('.rs-libelle')].map((e: Element) => e.textContent!.trim());
+    return [...fixture.nativeElement.querySelectorAll('.rs-libelle')].map((e: Element) =>
+      e.textContent!.trim(),
+    );
   }
 
   afterEach(() => TestBed.resetTestingModule());
 
-  it('ignore accents et majuscules', () => {
-    expect(normaliserRecherche('  Côte de BŒUF ')).toBe('cote de bœuf');
+  it('ignore accents, majuscules et ligatures', () => {
+    expect(normaliserRecherche('  Côte de BŒUF ')).toBe('cote de boeuf');
   });
 
   it('filtre à la frappe, sans tenir compte des accents', () => {
@@ -81,13 +87,25 @@ describe('RechercheSelectComponent', () => {
     const fixture = creer();
     saisir(fixture, 'zzz');
 
-    expect(fixture.nativeElement.querySelector('.rs-vide').textContent.trim()).toBe('Aucun résultat');
+    expect(fixture.nativeElement.querySelector('.rs-vide').textContent.trim()).toBe(
+      'Aucun résultat',
+    );
   });
 
   it('place la liste à l’écran sous le champ, hors de tout conteneur', () => {
     const fixture = creer();
     const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
-    input.getBoundingClientRect = () => ({ top: 100, bottom: 142, left: 30, width: 300, height: 42, right: 330, x: 30, y: 100, toJSON: () => ({}) });
+    input.getBoundingClientRect = () => ({
+      top: 100,
+      bottom: 142,
+      left: 30,
+      width: 300,
+      height: 42,
+      right: 330,
+      x: 30,
+      y: 100,
+      toJSON: () => ({}),
+    });
     saisir(fixture, '');
 
     const liste: HTMLElement = fixture.nativeElement.querySelector('.rs-liste');
@@ -100,7 +118,17 @@ describe('RechercheSelectComponent', () => {
     const fixture = creer();
     const input: HTMLInputElement = fixture.nativeElement.querySelector('input');
     const bas = window.innerHeight - 20;
-    input.getBoundingClientRect = () => ({ top: bas - 42, bottom: bas, left: 0, width: 200, height: 42, right: 200, x: 0, y: bas - 42, toJSON: () => ({}) });
+    input.getBoundingClientRect = () => ({
+      top: bas - 42,
+      bottom: bas,
+      left: 0,
+      width: 200,
+      height: 42,
+      right: 200,
+      x: 0,
+      y: bas - 42,
+      toJSON: () => ({}),
+    });
     saisir(fixture, '');
 
     const liste: HTMLElement = fixture.nativeElement.querySelector('.rs-liste');

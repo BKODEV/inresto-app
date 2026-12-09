@@ -3,11 +3,18 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
-import { Statut, ApiResponse } from '../api.types';
-import { ComposerMenuPayload, CreateProduitPayload, Produit, UpdateProduitPayload } from './produit.model';
+import { Statut, ApiResponse, Pagination } from '../api.types';
+import { toutesLesPages } from '../pagination.util';
+import {
+  ComposerMenuPayload,
+  CreateProduitPayload,
+  Produit,
+  UpdateProduitPayload,
+} from './produit.model';
 
 interface ProduitIndex {
   produits: Produit[];
+  pagination: Pagination;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -15,7 +22,11 @@ export class ProduitService {
   private readonly http = inject(HttpClient);
   private readonly base = `${environment.apiUrl}/produits`;
 
-  list(filters?: { categorie_id?: number; statut?: Statut; est_menu?: boolean }): Observable<Produit[]> {
+  list(filters?: {
+    categorie_id?: number;
+    statut?: Statut;
+    est_menu?: boolean;
+  }): Observable<Produit[]> {
     let params = new HttpParams().set('per_page', 200);
     if (filters?.est_menu !== undefined) {
       params = params.set('est_menu', filters.est_menu ? 1 : 0);
@@ -26,9 +37,11 @@ export class ProduitService {
     if (filters?.statut) {
       params = params.set('statut', filters.statut);
     }
-    return this.http
-      .get<ApiResponse<ProduitIndex>>(this.base, { params })
-      .pipe(map((r) => r.data.produits));
+    return toutesLesPages((page) =>
+      this.http
+        .get<ApiResponse<ProduitIndex>>(this.base, { params: params.set('page', page) })
+        .pipe(map((r) => ({ items: r.data.produits, pagination: r.data.pagination }))),
+    );
   }
 
   get(id: number): Observable<Produit> {

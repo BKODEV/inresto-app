@@ -20,11 +20,14 @@ import { CategorieProduitService } from '../../../core/api/categorie-produit/cat
 import { CategorieProduit } from '../../../core/api/categorie-produit/categorie-produit.model';
 import { redimensionnerImage } from '../../../core/media/redimensionner-image';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-produits-page',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './produits.page.html',
   styleUrl: './cartes.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -45,6 +48,25 @@ export class ProduitsPage implements OnInit {
   readonly saving = signal(false);
   readonly formError = signal<string | null>(null);
   readonly deletingId = signal<number | null>(null);
+
+  readonly liste = new ListeFiltree<Produit>({
+    source: this.items,
+    texte: (p) => [p.libelle, this.categorieDe(p), p.description],
+    colonnes: {
+      id: (p) => p.id,
+      libelle: (p) => p.libelle,
+      categorie: (p) => this.categorieDe(p),
+      type: (p) => (p.est_menu ? 'Menu' : 'Plat'),
+      statut: (p) => p.statut,
+    },
+    triParDefaut: { cle: 'libelle', sens: 'asc' },
+    filtres: {
+      categorie: (p, v) => p.categorie_id === Number(v),
+      type: (p, v) => p.est_menu === (v === 'menu'),
+      statut: (p, v) => p.statut === v,
+      photo: (p, v) => (p.photo_url !== null) === (v === 'avec'),
+    },
+  });
 
   // Photo du produit : le seul visuel que voit le client sur le menu public.
   readonly photoBusy = signal(false);
@@ -76,13 +98,19 @@ export class ProduitsPage implements OnInit {
       });
   }
 
+  private categorieDe(p: Produit): string {
+    return p.categorie?.libelle ?? this.categorieLabel(p.categorie_id);
+  }
+
   categorieLabel(id: number): string {
     return this.categories().find((c) => c.id === id)?.libelle ?? '—';
   }
 
   /** Ouvre la fiche produit (détail + fiche technique), ou la composition d'un menu. */
   open(item: Produit): void {
-    this.router.navigate(item.est_menu ? ['/cuisine/menus', item.id] : ['/cuisine/produits', item.id]);
+    this.router.navigate(
+      item.est_menu ? ['/cuisine/menus', item.id] : ['/cuisine/produits', item.id],
+    );
   }
 
   openCreate(): void {

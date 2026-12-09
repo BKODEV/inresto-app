@@ -24,19 +24,25 @@
       <span class="empty-message">Créez votre première préparation.</span>
     </div>
   } @else {
+    <app-barre-filtres
+      [liste]="liste"
+      [total]="items().length"
+      placeholder="Rechercher une sous-recette ou une matière…"
+    >
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th>Libellé</th>
-            <th class="num">Quantité produite</th>
-            <th class="num">Coût matière</th>
-            <th>Lignes</th>
+            <th appTri="libelle" [liste]="liste">Libellé</th>
+            <th class="num" appTri="quantite" [liste]="liste">Quantité produite</th>
+            <th class="num" appTri="cout" [liste]="liste">Coût matière</th>
+            <th appTri="lignes" [liste]="liste">Lignes</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr>
               <td class="td-primary">{{ item.libelle }}</td>
               <td class="num td-mono">
@@ -61,6 +67,12 @@
                     🗑
                   </button>
                 }
+              </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="td-aucun">
+                Aucune sous-recette ne correspond à la recherche.
               </td>
             </tr>
           }

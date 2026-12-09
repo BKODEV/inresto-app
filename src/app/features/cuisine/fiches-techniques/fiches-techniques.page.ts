@@ -18,6 +18,9 @@ import { PdfService, ouvrirPdfDansOnglet } from '../../../core/api/pdf/pdf.servi
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { SelectedSiteService } from '../../../core/site/selected-site.service';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 /**
  * Liste des fiches techniques ACTIVES : consultation, impression et accès au
@@ -27,7 +30,7 @@ import { AlerteService } from '../../../core/alertes/alerte.service';
 @Component({
   selector: 'app-fiches-techniques-page',
   standalone: true,
-  imports: [],
+  imports: [BarreFiltresComponent, TriColonneComponent],
   templateUrl: './fiches-techniques.page.html',
   styleUrl: './fiches-techniques.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -48,6 +51,21 @@ export class FichesTechniquesPage implements OnInit {
   readonly loading = signal(true);
   readonly deletingId = signal<number | null>(null);
   readonly pdfBusyId = signal<number | null>(null);
+
+  readonly liste = new ListeFiltree<FicheTechnique>({
+    source: this.items,
+    texte: (f) => [this.produitLibelle(f)],
+    colonnes: {
+      produit: (f) => this.produitLibelle(f),
+      version: (f) => f.version,
+      cout: (f) => Number(f.cout_matiere),
+      composition: (f) => (f.lignes_matieres?.length ?? 0) + (f.lignes_sous_recettes?.length ?? 0),
+    },
+    triParDefaut: { cle: 'produit', sens: 'asc' },
+    filtres: {
+      sousRecettes: (f, v) => (f.lignes_sous_recettes?.length ?? 0) > 0 === (v === 'avec'),
+    },
+  });
 
   // Historique
   readonly historiqueOpen = signal(false);

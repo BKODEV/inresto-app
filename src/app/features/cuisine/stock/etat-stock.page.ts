@@ -17,6 +17,9 @@ import { UniteDeMesure } from '../../../core/api/unite-de-mesure/unite-de-mesure
 import { SelectedSiteService } from '../../../core/site/selected-site.service';
 import { SiteRequisComponent } from '../../../shared/site-requis/site-requis.component';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 /**
  * État du stock du site courant : quantité, PMP et valeur par matière, avec
@@ -28,7 +31,7 @@ import { apiErrorMessage } from '../../../core/api/api-error.util';
 @Component({
   selector: 'app-etat-stock-page',
   standalone: true,
-  imports: [SiteRequisComponent],
+  imports: [SiteRequisComponent, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './etat-stock.page.html',
   styleUrl: './etat-stock.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -53,6 +56,38 @@ export class EtatStockPage {
   readonly sousSeuilOnly = signal(false);
 
   readonly nbSousSeuil = computed(() => this.items().filter((s) => s.sous_seuil).length);
+
+  readonly liste = new ListeFiltree<Stock>({
+    source: this.items,
+    texte: (s) => [this.matiereLibelle(s), s.matiere_premiere?.categorie?.libelle],
+    colonnes: {
+      matiere: (s) => this.matiereLibelle(s),
+      stock: (s) => Number(s.stock_courant),
+      seuil: (s) => Number(s.seuil_alerte_stock ?? 0),
+      pmp: (s) => Number(s.pmp),
+      valeur: (s) => Number(s.valeur),
+    },
+    triParDefaut: { cle: 'matiere', sens: 'asc' },
+    filtres: {
+      categorie: (s, v) => s.matiere_premiere?.categorie?.libelle === v,
+    },
+  });
+
+  /** Catégories présentes dans le stock du site, pour le filtre. */
+  readonly categoriesPresentes = computed(() =>
+    [
+      ...new Set(
+        this.items()
+          .map((s) => s.matiere_premiere?.categorie?.libelle)
+          .filter((c): c is string => !!c),
+      ),
+    ].sort((a, b) => a.localeCompare(b, 'fr')),
+  );
+
+  /** Valeur des seules lignes affichées, quand une recherche ou un filtre restreint la liste. */
+  readonly valeurAffichee = computed(() =>
+    this.liste.resultat().reduce((total, s) => total + Number(s.valeur), 0),
+  );
 
   private readonly montantFormatter = new Intl.NumberFormat('fr-FR');
   private readonly quantiteFormatter = new Intl.NumberFormat('fr-FR', {

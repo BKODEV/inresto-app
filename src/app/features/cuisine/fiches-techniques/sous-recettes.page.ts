@@ -21,11 +21,14 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { QuantitePipe } from '../../../shared/format/nombre.pipes';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-sous-recettes-page',
   standalone: true,
-  imports: [ReactiveFormsModule, QuantitePipe],
+  imports: [ReactiveFormsModule, QuantitePipe, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './sous-recettes.page.html',
   styleUrl: './sous-recettes.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -43,6 +46,18 @@ export class SousRecettesPage implements OnInit {
   readonly matieres = signal<MatierePremiere[]>([]);
   readonly unites = signal<UniteDeMesure[]>([]);
   readonly loading = signal(true);
+
+  readonly liste = new ListeFiltree<SousRecette>({
+    source: this.items,
+    texte: (s) => [s.libelle, ...(s.lignes ?? []).map((l) => l.matiere_premiere?.libelle)],
+    colonnes: {
+      libelle: (s) => s.libelle,
+      quantite: (s) => Number(s.quantite_produite),
+      cout: (s) => Number(s.cout_matiere),
+      lignes: (s) => s.lignes?.length ?? 0,
+    },
+    triParDefaut: { cle: 'libelle', sens: 'asc' },
+  });
 
   readonly drawerOpen = signal(false);
   readonly editingItem = signal<SousRecette | null>(null);

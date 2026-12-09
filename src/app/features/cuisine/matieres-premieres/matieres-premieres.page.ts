@@ -25,6 +25,9 @@ import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { QuantitePipe, CoutUnitairePipe } from '../../../shared/format/nombre.pipes';
 import { AlerteService } from '../../../core/alertes/alerte.service';
 import { AuthService } from '../../../core/auth/auth.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 /** Le tiroir édite la matière, ou change son unité avec un facteur de conversion. */
 type ModeTiroir = 'formulaire' | 'unite';
@@ -32,7 +35,13 @@ type ModeTiroir = 'formulaire' | 'unite';
 @Component({
   selector: 'app-matieres-premieres-page',
   standalone: true,
-  imports: [ReactiveFormsModule, QuantitePipe, CoutUnitairePipe],
+  imports: [
+    ReactiveFormsModule,
+    QuantitePipe,
+    CoutUnitairePipe,
+    BarreFiltresComponent,
+    TriColonneComponent,
+  ],
   templateUrl: './matieres-premieres.page.html',
   styleUrl: './matieres-premieres.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -55,6 +64,25 @@ export class MatieresPremieresPage implements OnInit {
   readonly saving = signal(false);
   readonly formError = signal<string | null>(null);
   readonly deletingId = signal<number | null>(null);
+
+  readonly liste = new ListeFiltree<MatierePremiere>({
+    source: this.items,
+    texte: (m) => [m.libelle, m.categorie?.libelle, m.unite?.symbole],
+    colonnes: {
+      id: (m) => m.id,
+      libelle: (m) => m.libelle,
+      categorie: (m) => m.categorie?.libelle,
+      unite: (m) => m.unite?.symbole,
+      seuil: (m) => Number(m.seuil_alerte_stock),
+      statut: (m) => m.statut,
+    },
+    triParDefaut: { cle: 'libelle', sens: 'asc' },
+    filtres: {
+      categorie: (m, v) => m.categorie_id === Number(v),
+      unite: (m, v) => m.unite_de_mesure_id === Number(v),
+      statut: (m, v) => m.statut === v,
+    },
+  });
 
   readonly mode = signal<ModeTiroir>('formulaire');
   readonly peutChangerUnite = computed(() =>
