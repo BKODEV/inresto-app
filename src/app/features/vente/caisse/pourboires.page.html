@@ -55,19 +55,25 @@
         </span>
       </div>
     } @else {
+      <app-barre-filtres
+        [liste]="liste"
+        [total]="soldes().length"
+        placeholder="Rechercher un serveur…"
+      >
+      </app-barre-filtres>
       <div class="card">
         <table class="data-table">
           <thead>
             <tr>
-              <th>Serveur</th>
-              <th class="num">Encaissé</th>
-              <th class="num">Déjà reversé</th>
-              <th class="num">Reste dû</th>
+              <th appTri="serveur" [liste]="liste">Serveur</th>
+              <th class="num" appTri="encaisse" [liste]="liste">Encaissé</th>
+              <th class="num" appTri="reverse" [liste]="liste">Déjà reversé</th>
+              <th class="num" appTri="solde" [liste]="liste">Reste dû</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            @for (ligne of soldes(); track ligne.user_id) {
+            @for (ligne of liste.resultat(); track ligne.user_id) {
               <tr>
                 <td class="td-primary">{{ ligne.serveur }}</td>
                 <td class="num td-mono">{{ ligne.encaisse | montant }}</td>
@@ -91,6 +97,10 @@
                     </button>
                   }
                 </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5" class="td-aucun">Aucun serveur ne correspond à la recherche.</td>
               </tr>
             }
           </tbody>

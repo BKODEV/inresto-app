@@ -15,11 +15,14 @@ import { UniteDeMesure } from '../../../core/api/unite-de-mesure/unite-de-mesure
 import { Statut } from '../../../core/api/api.types';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-unites-de-mesure-page',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './unites-de-mesure.page.html',
   styleUrl: './unites-de-mesure.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -31,6 +34,19 @@ export class UnitesDeMesurePage implements OnInit {
   private readonly alertes = inject(AlerteService);
 
   readonly items = signal<UniteDeMesure[]>([]);
+
+  readonly liste = new ListeFiltree<UniteDeMesure>({
+    source: this.items,
+    texte: (u) => [u.libelle, u.symbole],
+    colonnes: {
+      id: (u) => u.id,
+      libelle: (u) => u.libelle,
+      symbole: (u) => u.symbole,
+      statut: (u) => u.statut,
+    },
+    triParDefaut: { cle: 'libelle', sens: 'asc' },
+    filtres: { statut: (u, v) => u.statut === v },
+  });
   readonly loading = signal(true);
   readonly drawerOpen = signal(false);
   readonly editingItem = signal<UniteDeMesure | null>(null);

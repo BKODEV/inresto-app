@@ -43,19 +43,35 @@
       </span>
     </div>
   } @else {
+    <app-barre-filtres
+      [liste]="liste"
+      [total]="items().length"
+      placeholder="Rechercher (commande, fournisseur, observation)…"
+    >
+      <select
+        class="field-select"
+        [value]="liste.filtre('fournisseur')"
+        (change)="liste.filtrer('fournisseur', $any($event.target).value)"
+      >
+        <option value="">Tous les fournisseurs</option>
+        @for (f of fournisseursPresents(); track f) {
+          <option [value]="f">{{ f }}</option>
+        }
+      </select>
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th>Date</th>
-            <th>Commande</th>
-            <th class="num">Montant réel</th>
-            <th>Observations</th>
+            <th appTri="date" [liste]="liste">Date</th>
+            <th appTri="commande" [liste]="liste">Commande</th>
+            <th class="num" appTri="montant" [liste]="liste">Montant réel</th>
+            <th appTri="observations" [liste]="liste">Observations</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr>
               <td class="td-primary">{{ formatDate(item.date_reception) }}</td>
               <td>
@@ -77,6 +93,10 @@
                   Voir
                 </button>
               </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="td-aucun">Aucune réception ne correspond à la recherche.</td>
             </tr>
           }
         </tbody>

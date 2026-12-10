@@ -22,11 +22,14 @@ import { UniteDeMesureService } from '../../../core/api/unite-de-mesure/unite-de
 import { UniteDeMesure } from '../../../core/api/unite-de-mesure/unite-de-mesure.model';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { ApiErrorResponse } from '../../../core/api/api.types';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-fournisseur-detail-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './fournisseur-detail.page.html',
   styleUrl: './fournisseur-detail.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,6 +47,19 @@ export class FournisseurDetailPage implements OnInit {
 
   readonly fournisseur = signal<Fournisseur | null>(null);
   readonly lignes = signal<CatalogueFournisseur[]>([]);
+
+  readonly liste = new ListeFiltree<CatalogueFournisseur>({
+    source: this.lignes,
+    texte: (l) => [this.matiereLibelle(l), l.unite_achat?.symbole],
+    colonnes: {
+      matiere: (l) => this.matiereLibelle(l),
+      unite: (l) => l.unite_achat?.symbole,
+      prix: (l) => Number(l.prix_unitaire),
+      qte: (l) => Number(l.qte_par_unite_achat),
+      maj: (l) => l.updated_at,
+    },
+    triParDefaut: { cle: 'matiere', sens: 'asc' },
+  });
   readonly matieres = signal<MatierePremiere[]>([]);
   readonly unites = signal<UniteDeMesure[]>([]);
   readonly loading = signal(true);

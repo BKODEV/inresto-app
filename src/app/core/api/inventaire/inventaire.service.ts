@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 import { ApiResponse, Pagination } from '../api.types';
+import { toutesLesPages } from '../pagination.util';
 import {
   CreateInventairePayload,
   Inventaire,
@@ -22,14 +23,23 @@ export class InventaireService {
   private readonly http = inject(HttpClient);
   private readonly base = `${environment.apiUrl}/inventaires`;
 
-  list(siteId?: number): Observable<InventairePage> {
-    let params = new HttpParams().set('per_page', 50);
+  list(siteId?: number, page = 1): Observable<InventairePage> {
+    let params = new HttpParams().set('per_page', 200).set('page', page);
     if (siteId) {
       params = params.set('site_id', siteId);
     }
     return this.http
       .get<ApiResponse<InventairePage>>(this.base, { params })
       .pipe(map((r) => r.data));
+  }
+
+  /** Tous les inventaires du site, toutes pages confondues. */
+  tout(siteId?: number): Observable<Inventaire[]> {
+    return toutesLesPages((page) =>
+      this.list(siteId, page).pipe(
+        map((p) => ({ items: p.inventaires, pagination: p.pagination })),
+      ),
+    );
   }
 
   get(id: number): Observable<Inventaire> {

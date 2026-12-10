@@ -137,21 +137,37 @@
         <span class="empty-message">Aucun bon traité aujourd'hui.</span>
       </div>
     } @else {
+      <app-barre-filtres
+        [liste]="liste"
+        [total]="imprimes().length"
+        placeholder="Rechercher (n°, table, poste)…"
+      >
+        <select
+          class="field-select"
+          [value]="liste.filtre('poste')"
+          (change)="liste.filtrer('poste', $any($event.target).value)"
+        >
+          <option value="">Tous les postes</option>
+          @for (p of postesPresents(); track p) {
+            <option [value]="p">{{ p }}</option>
+          }
+        </select>
+      </app-barre-filtres>
       <div class="card">
         <table class="data-table">
           <thead>
             <tr>
-              <th>N°</th>
-              <th>Heure</th>
-              <th>Table</th>
-              <th>Poste</th>
-              <th>Type</th>
-              <th>Impressions</th>
+              <th appTri="numero" [liste]="liste">N°</th>
+              <th appTri="heure" [liste]="liste">Heure</th>
+              <th appTri="table" [liste]="liste">Table</th>
+              <th appTri="poste" [liste]="liste">Poste</th>
+              <th appTri="type" [liste]="liste">Type</th>
+              <th appTri="impressions" [liste]="liste">Impressions</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            @for (bon of imprimes(); track bon.id) {
+            @for (bon of liste.resultat(); track bon.id) {
               <tr>
                 <td>{{ bon.numero }}</td>
                 <td>{{ heure(bon.emis_le) }}</td>
@@ -184,6 +200,10 @@
                     </button>
                   }
                 </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="7" class="td-aucun">Aucun bon ne correspond à la recherche.</td>
               </tr>
             }
           </tbody>

@@ -49,18 +49,33 @@
       <span class="empty-message">Démarrez un inventaire pour ce site.</span>
     </div>
   } @else {
+    <app-barre-filtres
+      [liste]="liste"
+      [total]="items().length"
+      placeholder="Rechercher (date, notes)…"
+    >
+      <select
+        class="field-select"
+        [value]="liste.filtre('statut')"
+        (change)="liste.filtrer('statut', $any($event.target).value)"
+      >
+        <option value="">Tous les statuts</option>
+        <option value="en_cours">En cours</option>
+        <option value="cloture">Clôturés</option>
+      </select>
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th>Date</th>
-            <th>Statut</th>
-            <th class="num">Valeur totale</th>
+            <th appTri="date" [liste]="liste">Date</th>
+            <th appTri="statut" [liste]="liste">Statut</th>
+            <th class="num" appTri="valeur" [liste]="liste">Valeur totale</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr>
               <td class="td-primary">{{ formatDate(item.date_inventaire) }}</td>
               <td>
@@ -95,6 +110,10 @@
                   </button>
                 }
               </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4" class="td-aucun">Aucun inventaire ne correspond à la recherche.</td>
             </tr>
           }
         </tbody>
@@ -139,12 +158,16 @@
 
         @if (detailEnCours() && canUpdate()) {
           <form class="add-row" [formGroup]="ligneForm" (ngSubmit)="ajouterLigne()" novalidate>
-            <select class="field-select" formControlName="matiere_premiere_id">
-              <option [ngValue]="null" disabled>Matière…</option>
-              @for (m of matieres(); track m.id) {
-                <option [ngValue]="m.id">{{ m.libelle }}</option>
-              }
-            </select>
+            <app-recherche-select
+              placeholder="Matière : tapez pour chercher…"
+              videMessage="Aucune matière ne correspond"
+              [options]="optionsMatieres()"
+              [effacerApresChoix]="true"
+              (choisi)="choisirMatiere($event)"
+            />
+            @if (matiereChoisie(); as m) {
+              <span class="matiere-choisie">{{ m.libelle }} ({{ m.unite?.symbole }})</span>
+            }
             <input
               class="field-input"
               type="number"

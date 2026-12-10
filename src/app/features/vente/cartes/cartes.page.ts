@@ -22,11 +22,20 @@ import { SelectedSiteService } from '../../../core/site/selected-site.service';
 import { SiteRequisComponent } from '../../../shared/site-requis/site-requis.component';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-cartes-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, SiteRequisComponent],
+  imports: [
+    ReactiveFormsModule,
+    RouterLink,
+    SiteRequisComponent,
+    BarreFiltresComponent,
+    TriColonneComponent,
+  ],
   templateUrl: './cartes.page.html',
   styleUrl: './cartes.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -60,6 +69,22 @@ export class CartesPage implements OnInit {
   readonly saving = signal(false);
   readonly formError = signal<string | null>(null);
   readonly deletingId = signal<number | null>(null);
+
+  readonly liste = new ListeFiltree<Carte>({
+    source: this.items,
+    texte: (c) => [c.libelle, c.point_de_vente?.nom],
+    colonnes: {
+      id: (c) => c.id,
+      libelle: (c) => c.libelle,
+      pdv: (c) => c.point_de_vente?.nom,
+      statut: (c) => c.statut,
+    },
+    triParDefaut: { cle: 'libelle', sens: 'asc' },
+    filtres: {
+      pdv: (c, v) => c.point_de_vente_id === Number(v),
+      statut: (c, v) => c.statut === v,
+    },
+  });
 
   readonly form = this.fb.nonNullable.group({
     libelle: ['', [Validators.required, Validators.maxLength(255)]],

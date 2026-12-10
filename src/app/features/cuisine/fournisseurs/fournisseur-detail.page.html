@@ -131,19 +131,25 @@
         </span>
       </div>
     } @else {
+      <app-barre-filtres
+        [liste]="liste"
+        [total]="lignes().length"
+        placeholder="Rechercher une matière du catalogue…"
+      >
+      </app-barre-filtres>
       <div class="card" style="padding: 0; overflow: hidden">
         <table class="data-table catalog">
           <thead>
             <tr>
-              <th>Matière première</th>
-              <th>Unité d'achat</th>
-              <th class="num">Prix unitaire</th>
-              <th class="num">Qté / unité d'achat</th>
-              <th>Dernière màj</th>
+              <th appTri="matiere" [liste]="liste">Matière première</th>
+              <th appTri="unite" [liste]="liste">Unité d'achat</th>
+              <th class="num" appTri="prix" [liste]="liste">Prix unitaire</th>
+              <th class="num" appTri="qte" [liste]="liste">Qté / unité d'achat</th>
+              <th appTri="maj" [liste]="liste">Dernière màj</th>
             </tr>
           </thead>
           <tbody>
-            @for (ligne of lignes(); track ligne.id) {
+            @for (ligne of liste.resultat(); track ligne.id) {
               <tr>
                 <td>
                   <div class="mp-name">
@@ -160,6 +166,10 @@
                   }}<span class="cur">{{ uniteSymbole(ligne) }}</span>
                 </td>
                 <td class="upd">{{ formatDate(ligne.updated_at) }}</td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="5" class="td-aucun">Aucune matière ne correspond à la recherche.</td>
               </tr>
             }
           </tbody>
@@ -180,8 +190,7 @@
         <h2 class="drawer-title">Gérer le catalogue</h2>
         <p class="drawer-sub">
           Ajoutez, modifiez ou retirez des matières pour
-          <b>{{ fournisseur()?.nom }}</b
-          >. L'enregistrement remplace l'intégralité du catalogue.
+          <b>{{ fournisseur()?.nom }}</b>. L'enregistrement remplace l'intégralité du catalogue.
         </p>
       </div>
       <button class="btn-icon" type="button" (click)="closeDrawer()">

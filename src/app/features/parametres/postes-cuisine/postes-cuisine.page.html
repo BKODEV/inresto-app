@@ -24,20 +24,36 @@
       </span>
     </div>
   } @else {
+    <app-barre-filtres
+      [liste]="liste"
+      [total]="items().length"
+      placeholder="Rechercher un poste, une catégorie, un membre…"
+    >
+      <select
+        class="field-select"
+        [value]="liste.filtre('pdv')"
+        (change)="liste.filtrer('pdv', $any($event.target).value)"
+      >
+        <option value="">Tous les points de vente</option>
+        @for (p of pdvs(); track p.id) {
+          <option [value]="p.id">{{ p.nom }}</option>
+        }
+      </select>
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th class="num">Ordre</th>
-            <th>Poste</th>
-            <th>Point de vente</th>
-            <th>Catégories prises en charge</th>
-            <th>Brigade</th>
+            <th class="num" appTri="ordre" [liste]="liste">Ordre</th>
+            <th appTri="libelle" [liste]="liste">Poste</th>
+            <th appTri="pdv" [liste]="liste">Point de vente</th>
+            <th appTri="categories" [liste]="liste">Catégories prises en charge</th>
+            <th appTri="brigade" [liste]="liste">Brigade</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr>
               <td class="num td-mono">{{ item.ordre }}</td>
               <td class="td-primary">
@@ -68,6 +84,10 @@
                   ✕
                 </button>
               </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="td-aucun">Aucun poste ne correspond à la recherche.</td>
             </tr>
           }
         </tbody>

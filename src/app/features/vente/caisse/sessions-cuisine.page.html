@@ -97,22 +97,37 @@
         </span>
       </div>
     } @else {
+      <app-barre-filtres
+        [liste]="liste"
+        [total]="sessions().length"
+        placeholder="Rechercher (service, brigade)…"
+      >
+        <select
+          class="field-select"
+          [value]="liste.filtre('statut')"
+          (change)="liste.filtrer('statut', $any($event.target).value)"
+        >
+          <option value="">Tous les services</option>
+          <option value="ouverte">Ouverts</option>
+          <option value="fermee">Fermés</option>
+        </select>
+      </app-barre-filtres>
       <div class="card">
         <table class="data-table">
           <thead>
             <tr>
-              <th>#</th>
-              <th>Service</th>
-              <th>Ouvert le</th>
-              <th>Fermé le</th>
-              <th>Brigade</th>
-              <th class="td-mono">Plats</th>
-              <th>Statut</th>
+              <th appTri="id" [liste]="liste">#</th>
+              <th appTri="libelle" [liste]="liste">Service</th>
+              <th appTri="ouvert" [liste]="liste">Ouvert le</th>
+              <th appTri="ferme" [liste]="liste">Fermé le</th>
+              <th appTri="brigade" [liste]="liste">Brigade</th>
+              <th class="td-mono" appTri="plats" [liste]="liste">Plats</th>
+              <th appTri="statut" [liste]="liste">Statut</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            @for (s of sessions(); track s.id) {
+            @for (s of liste.resultat(); track s.id) {
               <tr>
                 <td class="td-mono">{{ s.id }}</td>
                 <td class="td-primary">{{ s.libelle ?? '—' }}</td>
@@ -134,6 +149,10 @@
                     Production
                   </button>
                 </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8" class="td-aucun">Aucun service ne correspond à la recherche.</td>
               </tr>
             }
           </tbody>

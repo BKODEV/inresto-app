@@ -105,25 +105,36 @@
         <span>Chargement…</span>
       </div>
     } @else {
+      <app-barre-filtres [liste]="liste" [total]="sessions().length" [rechercheVisible]="false">
+        <select
+          class="field-select"
+          [value]="liste.filtre('statut')"
+          (change)="liste.filtrer('statut', $any($event.target).value)"
+        >
+          <option value="">Toutes les sessions</option>
+          <option value="ouverte">Ouvertes</option>
+          <option value="fermee">Fermées</option>
+        </select>
+      </app-barre-filtres>
       <div class="card">
         <table class="data-table">
           <thead>
             <tr>
-              <th>#</th>
-              <th>Ouverte le</th>
-              <th>Fermée le</th>
-              <th>Fonds</th>
-              <th>Théorique</th>
-              <th>Réel</th>
-              <th>Hors tiroir</th>
-              <th>Transition</th>
-              <th>Écart</th>
-              <th>Statut</th>
+              <th appTri="id" [liste]="liste">#</th>
+              <th appTri="ouvert" [liste]="liste">Ouverte le</th>
+              <th appTri="ferme" [liste]="liste">Fermée le</th>
+              <th appTri="fonds" [liste]="liste">Fonds</th>
+              <th appTri="theorique" [liste]="liste">Théorique</th>
+              <th appTri="reel" [liste]="liste">Réel</th>
+              <th appTri="hors" [liste]="liste">Hors tiroir</th>
+              <th appTri="transition" [liste]="liste">Transition</th>
+              <th appTri="ecart" [liste]="liste">Écart</th>
+              <th appTri="statut" [liste]="liste">Statut</th>
               <th></th>
             </tr>
           </thead>
           <tbody>
-            @for (s of sessions(); track s.id) {
+            @for (s of liste.resultat(); track s.id) {
               <tr>
                 <td class="td-mono">{{ s.id }}</td>
                 <td>{{ s.ouvert_le | date: 'short' }}</td>
@@ -201,6 +212,10 @@
                     </button>
                   }
                 </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="11" class="td-aucun">Aucune session ne correspond au filtre.</td>
               </tr>
             }
           </tbody>

@@ -19,11 +19,14 @@ import { CreateRolePayload, Role, UpdateRolePayload } from '../../../core/api/ro
 import { PermissionModule } from '../../../core/api/permission/permission.model';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-roles-page',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './roles.page.html',
   styleUrl: './roles.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -38,6 +41,19 @@ export class RolesPage implements OnInit {
 
   readonly roles = signal<Role[]>([]);
   readonly modules = signal<PermissionModule[]>([]);
+
+  readonly liste = new ListeFiltree<Role>({
+    source: this.roles,
+    texte: (r) => [r.name, r.description],
+    colonnes: {
+      name: (r) => r.name,
+      description: (r) => r.description,
+      niveau: (r) => r.niveau,
+      users: (r) => r.users_count ?? 0,
+    },
+    // Du plus élevé au plus bas : la hiérarchie se lit de haut en bas.
+    triParDefaut: { cle: 'niveau', sens: 'desc' },
+  });
   readonly loading = signal(true);
 
   readonly drawerOpen = signal(false);

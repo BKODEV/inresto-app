@@ -18,6 +18,9 @@ import { SiteRequisComponent } from '../../../shared/site-requis/site-requis.com
 import { AuthService } from '../../../core/auth/auth.service';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { QuantitePipe } from '../../../shared/format/nombre.pipes';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 /**
  * Historique des réceptions du site courant. Une réception est immuable une
@@ -26,7 +29,13 @@ import { QuantitePipe } from '../../../shared/format/nombre.pipes';
 @Component({
   selector: 'app-receptions-page',
   standalone: true,
-  imports: [RouterLink, SiteRequisComponent, QuantitePipe],
+  imports: [
+    RouterLink,
+    SiteRequisComponent,
+    QuantitePipe,
+    BarreFiltresComponent,
+    TriColonneComponent,
+  ],
   templateUrl: './receptions.page.html',
   styleUrl: './receptions.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,7 +53,32 @@ export class ReceptionsPage {
 
   readonly items = signal<Reception[]>([]);
   readonly loading = signal(true);
+
+  readonly liste = new ListeFiltree<Reception>({
+    source: this.items,
+    texte: (r) => [this.numeroCommande(r), r.commande?.fournisseur?.nom, r.observations],
+    colonnes: {
+      date: (r) => r.date_reception ?? r.created_at,
+      commande: (r) => this.numeroCommande(r),
+      montant: (r) => Number(r.montant_reel),
+      observations: (r) => r.observations,
+    },
+    // La dernière livraison en premier.
+    triParDefaut: { cle: 'date', sens: 'desc' },
+    filtres: { fournisseur: (r, v) => r.commande?.fournisseur?.nom === v },
+  });
   readonly listError = signal<string | null>(null);
+
+  /** Fournisseurs présents dans les réceptions du site, pour le filtre. */
+  readonly fournisseursPresents = computed(() =>
+    [
+      ...new Set(
+        this.items()
+          .map((r) => r.commande?.fournisseur?.nom)
+          .filter((n): n is string => !!n),
+      ),
+    ].sort((a, b) => a.localeCompare(b, 'fr')),
+  );
 
   // Détail (lignes reçues) — chargé à la demande, le back ne les renvoie pas en liste.
   readonly detail = signal<Reception | null>(null);
@@ -76,11 +110,11 @@ export class ReceptionsPage {
     this.loading.set(true);
     this.listError.set(null);
     this.service
-      .list({ site_id: siteId })
+      .tout({ site_id: siteId })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (page) => {
-          this.items.set(page.receptions);
+        next: (receptions) => {
+          this.items.set(receptions);
           this.loading.set(false);
         },
         error: (err: HttpErrorResponse) => {

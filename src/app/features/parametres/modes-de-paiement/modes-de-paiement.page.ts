@@ -16,11 +16,14 @@ import { ModeDePaiement } from '../../../core/api/mode-de-paiement/mode-de-paiem
 import { Statut } from '../../../core/api/api.types';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-modes-de-paiement-page',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './modes-de-paiement.page.html',
   styleUrl: './modes-de-paiement.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -32,6 +35,20 @@ export class ModesDePaiementPage implements OnInit {
   private readonly alertes = inject(AlerteService);
 
   readonly items = signal<ModeDePaiement[]>([]);
+
+  readonly liste = new ListeFiltree<ModeDePaiement>({
+    source: this.items,
+    texte: (m) => [m.libelle],
+    colonnes: {
+      ordre: (m) => m.ordre,
+      libelle: (m) => m.libelle,
+      tiroir: (m) => m.compte_en_caisse,
+      statut: (m) => m.statut,
+    },
+    // L'ordre des boutons à la caisse.
+    triParDefaut: { cle: 'ordre', sens: 'asc' },
+    filtres: { statut: (m, v) => m.statut === v },
+  });
   readonly loading = signal(true);
   readonly drawerOpen = signal(false);
   readonly editingItem = signal<ModeDePaiement | null>(null);

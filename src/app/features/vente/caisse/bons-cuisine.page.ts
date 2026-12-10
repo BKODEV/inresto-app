@@ -21,6 +21,9 @@ import { ouvrirPdfDansOnglet } from '../../../core/api/pdf/pdf.service';
 import { SelectedSiteService } from '../../../core/site/selected-site.service';
 import { rafraichissementAuto } from '../../../core/temps/rafraichissement-auto';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 /**
  * Bons de cuisine, côté caisse.
@@ -35,6 +38,7 @@ import { AlerteService } from '../../../core/alertes/alerte.service';
  */
 @Component({
   selector: 'app-bons-cuisine-page',
+  imports: [BarreFiltresComponent, TriColonneComponent],
   standalone: true,
   templateUrl: './bons-cuisine.page.html',
   styleUrls: ['./caisse.page.scss', './bons-cuisine.page.scss'],
@@ -64,6 +68,33 @@ export class BonsCuisinePage implements OnInit {
    * le plus récent en tête.
    */
   readonly imprimes = signal<BonCuisine[]>([]);
+
+  readonly liste = new ListeFiltree<BonCuisine>({
+    source: this.imprimes,
+    texte: (b) => [String(b.numero), b.table_numero, b.poste_libelle, b.type_libelle],
+    colonnes: {
+      numero: (b) => b.numero,
+      heure: (b) => b.emis_le,
+      table: (b) => b.table_numero,
+      poste: (b) => b.poste_libelle,
+      type: (b) => b.type_libelle,
+      impressions: (b) => b.nombre_impressions,
+    },
+    // Le dernier bon traité en premier.
+    triParDefaut: { cle: 'heure', sens: 'desc' },
+    filtres: { poste: (b, v) => b.poste_libelle === v },
+  });
+
+  /** Postes présents dans les bons traités, pour le filtre. */
+  readonly postesPresents = computed(() =>
+    [
+      ...new Set(
+        this.imprimes()
+          .map((b) => b.poste_libelle)
+          .filter(Boolean),
+      ),
+    ].sort((a, b) => a.localeCompare(b, 'fr')),
+  );
   readonly loading = signal(true);
   readonly refreshing = signal(false);
   /** `'tout'` ou l'identifiant du bon en cours d'impression. */

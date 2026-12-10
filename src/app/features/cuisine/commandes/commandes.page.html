@@ -11,22 +11,6 @@
     }
   </div>
 
-  <div class="toolbar">
-    <label class="field-label inline">
-      <span class="field-text">Statut</span>
-      <select
-        class="field-select"
-        [value]="statutFilter()"
-        (change)="onStatutFilter($any($event.target).value)"
-      >
-        <option value="">Tous</option>
-        @for (s of statuts; track s) {
-          <option [value]="s">{{ statutLabel(s) }}</option>
-        }
-      </select>
-    </label>
-  </div>
-
   @if (loading()) {
     <div class="loading-row">
       <div class="spinner"></div>
@@ -38,20 +22,46 @@
       <span class="empty-message">Créez une commande fournisseur pour démarrer.</span>
     </div>
   } @else {
+    <app-barre-filtres
+      [liste]="liste"
+      [total]="items().length"
+      placeholder="Rechercher (numéro, fournisseur)…"
+    >
+      <select
+        class="field-select"
+        [value]="liste.filtre('statut')"
+        (change)="liste.filtrer('statut', $any($event.target).value)"
+      >
+        <option value="">Tous les statuts</option>
+        @for (s of statuts; track s) {
+          <option [value]="s">{{ statutLabel(s) }}</option>
+        }
+      </select>
+      <select
+        class="field-select"
+        [value]="liste.filtre('fournisseur')"
+        (change)="liste.filtrer('fournisseur', $any($event.target).value)"
+      >
+        <option value="">Tous les fournisseurs</option>
+        @for (f of fournisseurs(); track f.id) {
+          <option [value]="f.id">{{ f.nom }}</option>
+        }
+      </select>
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th>Numéro</th>
-            <th>Fournisseur</th>
-            <th>Date</th>
-            <th class="num">Montant prévisionnel</th>
-            <th>Statut</th>
+            <th appTri="numero" [liste]="liste">Numéro</th>
+            <th appTri="fournisseur" [liste]="liste">Fournisseur</th>
+            <th appTri="date" [liste]="liste">Date</th>
+            <th class="num" appTri="montant" [liste]="liste">Montant prévisionnel</th>
+            <th appTri="statut" [liste]="liste">Statut</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr>
               <td class="td-mono">
                 <!--
@@ -77,6 +87,10 @@
                   >Ouvrir</a
                 >
               </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="6" class="td-aucun">Aucune commande ne correspond à la recherche.</td>
             </tr>
           }
         </tbody>

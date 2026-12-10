@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 import { ApiResponse, Pagination } from '../api.types';
+import { toutesLesPages } from '../pagination.util';
 import {
   CommandeFournisseur,
   CreateCommandeFournisseurPayload,
@@ -41,8 +42,16 @@ export class CommandeFournisseurService {
     if (filters.page) {
       params = params.set('page', filters.page);
     }
-    return this.http.get<ApiResponse<CommandeFournisseurPage>>(this.base, { params }).pipe(
-      map((r) => r.data),
+    return this.http
+      .get<ApiResponse<CommandeFournisseurPage>>(this.base, { params })
+      .pipe(map((r) => r.data));
+  }
+  /** Toutes les commandes, toutes pages confondues (filtrées et triées à l'écran). */
+  tout(): Observable<CommandeFournisseur[]> {
+    return toutesLesPages((page) =>
+      this.list({ per_page: 200, page }).pipe(
+        map((p) => ({ items: p.commandes, pagination: p.pagination })),
+      ),
     );
   }
 
@@ -82,7 +91,10 @@ export class CommandeFournisseurService {
 
   // ── Lignes (modifiables uniquement en brouillon) ────────────────────────
 
-  addLigne(commandeId: number, payload: LigneCommandePayload): Observable<LigneCommandeFournisseur> {
+  addLigne(
+    commandeId: number,
+    payload: LigneCommandePayload,
+  ): Observable<LigneCommandeFournisseur> {
     return this.http
       .post<ApiResponse<LigneCommandeFournisseur>>(`${this.base}/${commandeId}/lignes`, payload)
       .pipe(map((r) => r.data));
@@ -94,9 +106,10 @@ export class CommandeFournisseurService {
     payload: Partial<LigneCommandePayload>,
   ): Observable<LigneCommandeFournisseur> {
     return this.http
-      .put<
-        ApiResponse<LigneCommandeFournisseur>
-      >(`${this.base}/${commandeId}/lignes/${ligneId}`, payload)
+      .put<ApiResponse<LigneCommandeFournisseur>>(
+        `${this.base}/${commandeId}/lignes/${ligneId}`,
+        payload,
+      )
       .pipe(map((r) => r.data));
   }
 

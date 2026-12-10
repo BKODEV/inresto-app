@@ -16,13 +16,15 @@ import { ListeFiltree } from './liste-filtree';
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="filters">
-      <input
-        class="field-input filter-search"
-        type="search"
-        [placeholder]="placeholder()"
-        [value]="liste().recherche()"
-        (input)="liste().recherche.set($any($event.target).value)"
-      />
+      @if (rechercheVisible()) {
+        <input
+          class="field-input filter-search"
+          type="search"
+          [placeholder]="placeholder()"
+          [value]="liste().recherche()"
+          (input)="liste().recherche.set($any($event.target).value)"
+        />
+      }
       <ng-content />
       <span class="filters-compte">
         {{ liste().resultat().length }}
@@ -44,4 +46,6 @@ export class BarreFiltresComponent<T> {
   /** Nombre d'éléments avant filtrage. */
   readonly total = input.required<number>();
   readonly placeholder = input('Rechercher…');
+  /** Faux pour une liste sans texte à chercher (sessions numérotées) : seuls les filtres restent. */
+  readonly rechercheVisible = input(true);
 }

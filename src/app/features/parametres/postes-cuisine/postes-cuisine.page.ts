@@ -21,6 +21,9 @@ import { MembreBrigade } from '../../../core/api/session-cuisine/session-cuisine
 import { PointDeVente } from '../../../core/api/point-de-vente/point-de-vente.model';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 /**
  * Paramétrage des postes de production et des catégories qu'ils prennent en
@@ -35,7 +38,7 @@ import { AlerteService } from '../../../core/alertes/alerte.service';
 @Component({
   selector: 'app-postes-cuisine-page',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './postes-cuisine.page.html',
   styleUrl: './postes-cuisine.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -52,6 +55,25 @@ export class PostesCuisinePage implements OnInit {
   readonly items = signal<PosteCuisine[]>([]);
   readonly categories = signal<CategorieProduit[]>([]);
   readonly pdvs = signal<PointDeVente[]>([]);
+
+  readonly liste = new ListeFiltree<PosteCuisine>({
+    source: this.items,
+    texte: (p) => [
+      p.libelle,
+      this.nomPdv(p.point_de_vente_id),
+      this.libellesCategories(p),
+      this.libellesMembres(p),
+    ],
+    colonnes: {
+      ordre: (p) => p.ordre,
+      libelle: (p) => p.libelle,
+      pdv: (p) => this.nomPdv(p.point_de_vente_id),
+      categories: (p) => this.libellesCategories(p),
+      brigade: (p) => this.libellesMembres(p),
+    },
+    triParDefaut: { cle: 'ordre', sens: 'asc' },
+    filtres: { pdv: (p, v) => p.point_de_vente_id === Number(v) },
+  });
   readonly loading = signal(true);
   readonly drawerOpen = signal(false);
   readonly editingItem = signal<PosteCuisine | null>(null);

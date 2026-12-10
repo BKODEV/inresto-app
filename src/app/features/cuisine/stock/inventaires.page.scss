@@ -137,3 +137,11 @@
     grid-template-columns: 1fr;
   }
 }
+
+// Matière retenue, rappelée sous la ligne de saisie avec son unité.
+.matiere-choisie {
+  grid-column: 1 / -1;
+  order: 10;
+  font-size: var(--text-sm);
+  color: var(--text-dim);
+}

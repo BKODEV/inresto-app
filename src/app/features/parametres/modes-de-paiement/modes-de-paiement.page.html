@@ -39,20 +39,35 @@
         fonds initial, et la fermeture affichera un excédent égal à toutes les ventes du service.
       </div>
     }
+    <app-barre-filtres
+      [liste]="liste"
+      [total]="items().length"
+      placeholder="Rechercher un mode de paiement…"
+    >
+      <select
+        class="field-select"
+        [value]="liste.filtre('statut')"
+        (change)="liste.filtrer('statut', $any($event.target).value)"
+      >
+        <option value="">Tous les statuts</option>
+        <option value="actif">Actifs</option>
+        <option value="inactif">Inactifs</option>
+      </select>
+    </app-barre-filtres>
 
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th>Ordre</th>
-            <th>Libellé</th>
-            <th>En tiroir</th>
-            <th>Statut</th>
+            <th appTri="ordre" [liste]="liste">Ordre</th>
+            <th appTri="libelle" [liste]="liste">Libellé</th>
+            <th appTri="tiroir" [liste]="liste">En tiroir</th>
+            <th appTri="statut" [liste]="liste">Statut</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr>
               <td class="td-mono">{{ item.ordre }}</td>
               <td class="td-primary">{{ item.libelle }}</td>
@@ -112,6 +127,10 @@
                   </svg>
                 </button>
               </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="td-aucun">Aucun mode ne correspond à la recherche.</td>
             </tr>
           }
         </tbody>

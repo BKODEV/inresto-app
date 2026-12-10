@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 import { ApiResponse, Pagination } from '../api.types';
+import { toutesLesPages } from '../pagination.util';
 import { CreateReceptionPayload, LigneReceptionPayload, Reception } from './reception.model';
 
 export interface ReceptionFilters {
@@ -37,6 +38,14 @@ export class ReceptionService {
     return this.http
       .get<ApiResponse<ReceptionPage>>(this.base, { params })
       .pipe(map((r) => r.data));
+  }
+  /** Toutes les réceptions répondant aux filtres, toutes pages confondues. */
+  tout(filters: Omit<ReceptionFilters, 'page' | 'per_page'> = {}): Observable<Reception[]> {
+    return toutesLesPages((page) =>
+      this.list({ ...filters, per_page: 200, page }).pipe(
+        map((p) => ({ items: p.receptions, pagination: p.pagination })),
+      ),
+    );
   }
 
   get(id: number): Observable<Reception> {

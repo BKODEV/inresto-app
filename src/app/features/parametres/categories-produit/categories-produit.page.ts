@@ -14,11 +14,14 @@ import { CategorieProduitService } from '../../../core/api/categorie-produit/cat
 import { CategorieProduit } from '../../../core/api/categorie-produit/categorie-produit.model';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-categories-produit-page',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './categories-produit.page.html',
   styleUrl: './categories-produit.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -30,6 +33,18 @@ export class CategoriesProduitPage implements OnInit {
   private readonly alertes = inject(AlerteService);
 
   readonly items = signal<CategorieProduit[]>([]);
+
+  readonly liste = new ListeFiltree<CategorieProduit>({
+    source: this.items,
+    texte: (c) => [c.libelle, c.description],
+    colonnes: {
+      ordre: (c) => c.ordre,
+      libelle: (c) => c.libelle,
+      description: (c) => c.description,
+    },
+    // L'ordre des sections de la carte, tel qu'il s'affiche au client.
+    triParDefaut: { cle: 'ordre', sens: 'asc' },
+  });
   readonly loading = signal(true);
   readonly drawerOpen = signal(false);
   readonly editingItem = signal<CategorieProduit | null>(null);

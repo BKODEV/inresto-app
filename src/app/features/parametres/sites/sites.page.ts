@@ -18,11 +18,14 @@ import { Statut } from '../../../core/api/api.types';
 import { AuthService } from '../../../core/auth/auth.service';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-sites-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './sites.page.html',
   styleUrl: './sites.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -35,6 +38,21 @@ export class SitesPage implements OnInit {
   private readonly alertes = inject(AlerteService);
 
   readonly items = signal<Site[]>([]);
+
+  readonly liste = new ListeFiltree<Site>({
+    source: this.items,
+    texte: (s) => [s.code, s.nom, s.adresse],
+    colonnes: {
+      id: (s) => s.id,
+      code: (s) => s.code,
+      nom: (s) => s.nom,
+      adresse: (s) => s.adresse,
+      pdv: (s) => s.points_de_vente_count ?? 0,
+      statut: (s) => s.statut,
+    },
+    triParDefaut: { cle: 'nom', sens: 'asc' },
+    filtres: { statut: (s, v) => s.statut === v },
+  });
   readonly loading = signal(true);
   readonly drawerOpen = signal(false);
   readonly editingItem = signal<Site | null>(null);

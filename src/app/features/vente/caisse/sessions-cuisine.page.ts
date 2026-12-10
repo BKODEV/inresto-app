@@ -27,6 +27,9 @@ import { SiteRequisComponent } from '../../../shared/site-requis/site-requis.com
 import { AuthService } from '../../../core/auth/auth.service';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { MontantPipe } from '../../../shared/format/nombre.pipes';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 type DrawerMode = 'ouvrir' | 'fermer' | 'production' | null;
 
@@ -42,7 +45,15 @@ type DrawerMode = 'ouvrir' | 'fermer' | 'production' | null;
 @Component({
   selector: 'app-sessions-cuisine-page',
   standalone: true,
-  imports: [DatePipe, NgTemplateOutlet, ReactiveFormsModule, SiteRequisComponent, MontantPipe],
+  imports: [
+    DatePipe,
+    NgTemplateOutlet,
+    ReactiveFormsModule,
+    SiteRequisComponent,
+    MontantPipe,
+    BarreFiltresComponent,
+    TriColonneComponent,
+  ],
   templateUrl: './sessions-cuisine.page.html',
   styleUrl: './caisse.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -84,6 +95,22 @@ export class SessionsCuisinePage implements OnInit {
   readonly personnelLoading = signal(false);
   readonly loading = signal(true);
   readonly loadingSessions = signal(false);
+
+  readonly liste = new ListeFiltree<SessionCuisine>({
+    source: this.sessions,
+    texte: (s) => [s.libelle, this.brigadeLibelle(s)],
+    colonnes: {
+      id: (s) => s.id,
+      libelle: (s) => s.libelle,
+      ouvert: (s) => s.ouvert_le,
+      ferme: (s) => s.ferme_le,
+      brigade: (s) => this.brigadeLibelle(s),
+      plats: (s) => s.lignes_count ?? 0,
+      statut: (s) => s.statut,
+    },
+    triParDefaut: { cle: 'ouvert', sens: 'desc' },
+    filtres: { statut: (s, v) => s.statut === v },
+  });
 
   readonly drawerMode = signal<DrawerMode>(null);
   readonly saving = signal(false);

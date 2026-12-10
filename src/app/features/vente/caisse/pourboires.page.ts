@@ -23,6 +23,9 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { SelectedSiteService } from '../../../core/site/selected-site.service';
 import { SiteRequisComponent } from '../../../shared/site-requis/site-requis.component';
 import { MontantPipe } from '../../../shared/format/nombre.pipes';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 /**
  * Ce qui reste dû à chacun sur les pourboires encaissés au comptoir.
@@ -38,7 +41,13 @@ import { MontantPipe } from '../../../shared/format/nombre.pipes';
 @Component({
   selector: 'app-pourboires-page',
   standalone: true,
-  imports: [ReactiveFormsModule, SiteRequisComponent, MontantPipe],
+  imports: [
+    ReactiveFormsModule,
+    SiteRequisComponent,
+    MontantPipe,
+    BarreFiltresComponent,
+    TriColonneComponent,
+  ],
   templateUrl: './pourboires.page.html',
   styleUrls: ['./caisse.page.scss', './encaissement.page.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -66,6 +75,19 @@ export class PourboiresPage implements OnInit {
   readonly selectedCaisseId = signal<number | null>(null);
 
   readonly soldes = signal<SoldePourboire[]>([]);
+
+  readonly liste = new ListeFiltree<SoldePourboire>({
+    source: this.soldes,
+    texte: (l) => [l.serveur],
+    colonnes: {
+      serveur: (l) => l.serveur,
+      encaisse: (l) => l.encaisse,
+      reverse: (l) => l.reverse,
+      solde: (l) => l.solde,
+    },
+    // Ceux à qui l'on doit le plus d'abord : c'est l'ordre du reversement.
+    triParDefaut: { cle: 'solde', sens: 'desc' },
+  });
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly formError = signal<string | null>(null);

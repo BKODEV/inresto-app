@@ -32,19 +32,30 @@
       <span class="empty-message">Créez votre première unité de mesure.</span>
     </div>
   } @else {
+    <app-barre-filtres [liste]="liste" [total]="items().length" placeholder="Rechercher une unité…">
+      <select
+        class="field-select"
+        [value]="liste.filtre('statut')"
+        (change)="liste.filtrer('statut', $any($event.target).value)"
+      >
+        <option value="">Tous les statuts</option>
+        <option value="actif">Actives</option>
+        <option value="inactif">Inactives</option>
+      </select>
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th>#</th>
-            <th>Libellé</th>
-            <th>Symbole</th>
-            <th>Statut</th>
+            <th appTri="id" [liste]="liste">#</th>
+            <th appTri="libelle" [liste]="liste">Libellé</th>
+            <th appTri="symbole" [liste]="liste">Symbole</th>
+            <th appTri="statut" [liste]="liste">Statut</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr>
               <td class="td-mono">{{ item.id }}</td>
               <td class="td-primary">{{ item.libelle }}</td>
@@ -95,6 +106,10 @@
                   </svg>
                 </button>
               </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="td-aucun">Aucune unité ne correspond à la recherche.</td>
             </tr>
           }
         </tbody>

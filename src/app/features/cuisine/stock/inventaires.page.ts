@@ -26,11 +26,25 @@ import { AuthService } from '../../../core/auth/auth.service';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { QuantitePipe } from '../../../shared/format/nombre.pipes';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import {
+  OptionRecherche,
+  RechercheSelectComponent,
+} from '../../../shared/recherche-select/recherche-select.component';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-inventaires-page',
   standalone: true,
-  imports: [ReactiveFormsModule, SiteRequisComponent, QuantitePipe],
+  imports: [
+    ReactiveFormsModule,
+    SiteRequisComponent,
+    QuantitePipe,
+    RechercheSelectComponent,
+    BarreFiltresComponent,
+    TriColonneComponent,
+  ],
   templateUrl: './inventaires.page.html',
   styleUrl: './inventaires.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -53,6 +67,18 @@ export class InventairesPage implements OnInit {
   readonly items = signal<Inventaire[]>([]);
   readonly matieres = signal<MatierePremiere[]>([]);
   readonly loading = signal(true);
+
+  readonly liste = new ListeFiltree<Inventaire>({
+    source: this.items,
+    texte: (i) => [this.formatDate(i.date_inventaire), i.notes],
+    colonnes: {
+      date: (i) => i.date_inventaire ?? i.created_at,
+      statut: (i) => i.statut,
+      valeur: (i) => Number(i.valeur_totale_stock),
+    },
+    triParDefaut: { cle: 'date', sens: 'desc' },
+    filtres: { statut: (i, v) => i.statut === v },
+  });
   readonly listError = signal<string | null>(null);
   readonly creating = signal(false);
 
@@ -72,6 +98,28 @@ export class InventairesPage implements OnInit {
   readonly canCreate = computed(() => this.auth.hasPermission('inventaire.create'));
   readonly canUpdate = computed(() => this.auth.hasPermission('inventaire.update'));
   readonly canDelete = computed(() => this.auth.hasPermission('inventaire.delete'));
+  /** Matières à compter, groupées par catégorie, avec leur unité. */
+  readonly optionsMatieres = computed<OptionRecherche<number>[]>(() =>
+    this.matieres().map((m) => ({
+      valeur: m.id,
+      libelle: m.libelle,
+      groupe: m.categorie?.libelle,
+      detail: m.unite?.symbole,
+    })),
+  );
+
+  readonly matiereChoisie = computed(() => {
+    const id = this.matiereChoisieId();
+    return this.matieres().find((m) => m.id === id) ?? null;
+  });
+
+  readonly matiereChoisieId = signal<number | null>(null);
+
+  choisirMatiere(id: number): void {
+    this.matiereChoisieId.set(id);
+    this.ligneForm.controls.matiere_premiere_id.setValue(id);
+  }
+
   readonly detailEnCours = computed(() => this.detail()?.statut === 'en_cours');
 
   private readonly montantFormatter = new Intl.NumberFormat('fr-FR');
@@ -110,11 +158,11 @@ export class InventairesPage implements OnInit {
     this.loading.set(true);
     this.listError.set(null);
     this.service
-      .list(siteId)
+      .tout(siteId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (page) => {
-          this.items.set(page.inventaires);
+        next: (inventaires) => {
+          this.items.set(inventaires);
           this.loading.set(false);
         },
         error: () => this.loading.set(false),
@@ -246,6 +294,7 @@ export class InventairesPage implements OnInit {
         next: () => {
           this.ligneSaving.set(false);
           this.ligneForm.reset({ matiere_premiere_id: null, quantite_physique: null });
+          this.matiereChoisieId.set(null);
           this.reloadDetail();
         },
         error: (err: HttpErrorResponse) => {

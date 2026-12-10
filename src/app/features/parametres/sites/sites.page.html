@@ -20,21 +20,36 @@
       <span class="empty-message">Créez votre premier site d'exploitation.</span>
     </div>
   } @else {
+    <app-barre-filtres
+      [liste]="liste"
+      [total]="items().length"
+      placeholder="Rechercher un site (code, nom, adresse)…"
+    >
+      <select
+        class="field-select"
+        [value]="liste.filtre('statut')"
+        (change)="liste.filtrer('statut', $any($event.target).value)"
+      >
+        <option value="">Tous les statuts</option>
+        <option value="actif">Actifs</option>
+        <option value="inactif">Inactifs</option>
+      </select>
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th>#</th>
-            <th>Code</th>
-            <th>Nom</th>
-            <th>Adresse</th>
-            <th>Points de vente</th>
-            <th>Statut</th>
+            <th appTri="id" [liste]="liste">#</th>
+            <th appTri="code" [liste]="liste">Code</th>
+            <th appTri="nom" [liste]="liste">Nom</th>
+            <th appTri="adresse" [liste]="liste">Adresse</th>
+            <th appTri="pdv" [liste]="liste">Points de vente</th>
+            <th appTri="statut" [liste]="liste">Statut</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr>
               <td class="td-mono">{{ item.id }}</td>
               <td class="td-mono">{{ item.code }}</td>
@@ -68,6 +83,10 @@
                   </button>
                 }
               </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="7" class="td-aucun">Aucun site ne correspond à la recherche.</td>
             </tr>
           }
         </tbody>

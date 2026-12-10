@@ -33,13 +33,24 @@ import { VersementService } from '../../../core/api/versement/versement.service'
 import { DestinationVersement, Versement } from '../../../core/api/versement/versement.model';
 import { AuthService } from '../../../core/auth/auth.service';
 import { MontantPipe, MontantSignePipe } from '../../../shared/format/nombre.pipes';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 type DrawerMode = 'ouvrir' | 'fermer' | 'verser' | 'position';
 
 @Component({
   selector: 'app-sessions-page',
   standalone: true,
-  imports: [ReactiveFormsModule, DatePipe, SiteRequisComponent, MontantPipe, MontantSignePipe],
+  imports: [
+    ReactiveFormsModule,
+    DatePipe,
+    SiteRequisComponent,
+    MontantPipe,
+    MontantSignePipe,
+    BarreFiltresComponent,
+    TriColonneComponent,
+  ],
   templateUrl: './sessions.page.html',
   styleUrl: './caisse.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,6 +80,26 @@ export class SessionsPage implements OnInit {
   readonly sessions = signal<SessionCaisse[]>([]);
   readonly loading = signal(true);
   readonly loadingSessions = signal(false);
+
+  readonly liste = new ListeFiltree<SessionCaisse>({
+    source: this.sessions,
+    texte: (s) => [String(s.id)],
+    colonnes: {
+      id: (s) => s.id,
+      ouvert: (s) => s.ouvert_le,
+      ferme: (s) => s.ferme_le,
+      fonds: (s) => Number(s.fonds_initial),
+      theorique: (s) => (s.montant_theorique === null ? null : Number(s.montant_theorique)),
+      reel: (s) => (s.montant_reel === null ? null : Number(s.montant_reel)),
+      hors: (s) => Number(s.montant_hors_caisse ?? 0),
+      transition: (s) => (s.ecart_ouverture === null ? null : Math.abs(Number(s.ecart_ouverture))),
+      ecart: (s) => (s.ecart === null ? null : Math.abs(Number(s.ecart))),
+      statut: (s) => s.statut,
+    },
+    // La plus récente d'abord.
+    triParDefaut: { cle: 'ouvert', sens: 'desc' },
+    filtres: { statut: (s, v) => s.statut === v },
+  });
 
   readonly drawerMode = signal<DrawerMode | null>(null);
   readonly saving = signal(false);

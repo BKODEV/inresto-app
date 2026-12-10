@@ -35,18 +35,24 @@
       <span class="empty-message">Créez votre première catégorie produit.</span>
     </div>
   } @else {
+    <app-barre-filtres
+      [liste]="liste"
+      [total]="items().length"
+      placeholder="Rechercher une catégorie…"
+    >
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th class="num">Ordre</th>
-            <th>Libellé</th>
-            <th>Description</th>
+            <th class="num" appTri="ordre" [liste]="liste">Ordre</th>
+            <th appTri="libelle" [liste]="liste">Libellé</th>
+            <th appTri="description" [liste]="liste">Description</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (item of items(); track item.id) {
+          @for (item of liste.resultat(); track item.id) {
             <tr>
               <td class="num td-mono">{{ item.ordre }}</td>
               <td class="td-primary">{{ item.libelle }}</td>
@@ -91,6 +97,10 @@
                   </svg>
                 </button>
               </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="4" class="td-aucun">Aucune catégorie ne correspond à la recherche.</td>
             </tr>
           }
         </tbody>

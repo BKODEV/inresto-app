@@ -20,19 +20,21 @@
       <span class="empty-message">Aucun rôle n'est défini.</span>
     </div>
   } @else {
+    <app-barre-filtres [liste]="liste" [total]="roles().length" placeholder="Rechercher un rôle…">
+    </app-barre-filtres>
     <div class="card">
       <table class="data-table">
         <thead>
           <tr>
-            <th>Rôle</th>
-            <th>Description</th>
-            <th>Niveau</th>
-            <th>Utilisateurs</th>
+            <th appTri="name" [liste]="liste">Rôle</th>
+            <th appTri="description" [liste]="liste">Description</th>
+            <th appTri="niveau" [liste]="liste">Niveau</th>
+            <th appTri="users" [liste]="liste">Utilisateurs</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          @for (role of roles(); track role.id) {
+          @for (role of liste.resultat(); track role.id) {
             <tr>
               <td class="td-primary">
                 {{ role.name }}
@@ -89,6 +91,10 @@
                   <span class="td-mute">—</span>
                 }
               </td>
+            </tr>
+          } @empty {
+            <tr>
+              <td colspan="5" class="td-aucun">Aucun rôle ne correspond à la recherche.</td>
             </tr>
           }
         </tbody>

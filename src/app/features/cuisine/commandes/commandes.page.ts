@@ -22,11 +22,14 @@ import { Fournisseur } from '../../../core/api/fournisseur/fournisseur.model';
 import { AuthService } from '../../../core/auth/auth.service';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { STATUT_COMMANDE_BADGE, STATUT_COMMANDE_LABEL } from './statut-commande.labels';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-commandes-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [ReactiveFormsModule, RouterLink, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './commandes.page.html',
   styleUrl: './commandes.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,7 +45,24 @@ export class CommandesPage implements OnInit {
   readonly items = signal<CommandeFournisseur[]>([]);
   readonly fournisseurs = signal<Fournisseur[]>([]);
   readonly loading = signal(true);
-  readonly statutFilter = signal<StatutCommandeFournisseur | ''>('');
+
+  readonly liste = new ListeFiltree<CommandeFournisseur>({
+    source: this.items,
+    texte: (c) => [c.numero, c.fournisseur?.nom],
+    colonnes: {
+      numero: (c) => c.numero,
+      fournisseur: (c) => c.fournisseur?.nom,
+      date: (c) => c.date_commande ?? c.created_at,
+      montant: (c) => Number(c.montant_previsionnel),
+      statut: (c) => this.statutLabel(c.statut),
+    },
+    // Le plus récent d'abord : c'est la commande en cours qu'on cherche.
+    triParDefaut: { cle: 'date', sens: 'desc' },
+    filtres: {
+      statut: (c, v) => c.statut === v,
+      fournisseur: (c, v) => c.fournisseur_id === Number(v),
+    },
+  });
 
   readonly drawerOpen = signal(false);
   readonly saving = signal(false);
@@ -81,22 +101,16 @@ export class CommandesPage implements OnInit {
 
   load(): void {
     this.loading.set(true);
-    const statut = this.statutFilter();
     this.service
-      .list(statut ? { statut } : {})
+      .tout()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (page) => {
-          this.items.set(page.commandes);
+        next: (commandes) => {
+          this.items.set(commandes);
           this.loading.set(false);
         },
         error: () => this.loading.set(false),
       });
-  }
-
-  onStatutFilter(value: string): void {
-    this.statutFilter.set(value as StatutCommandeFournisseur | '');
-    this.load();
   }
 
   statutLabel(statut: StatutCommandeFournisseur): string {

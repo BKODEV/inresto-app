@@ -14,11 +14,14 @@ import { CategorieMatierePremièreService } from '../../../core/api/categorie-ma
 import { CategorieMatierePremiere } from '../../../core/api/categorie-matiere-premiere/categorie-matiere-premiere.model';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { AlerteService } from '../../../core/alertes/alerte.service';
+import { ListeFiltree } from '../../../shared/liste/liste-filtree';
+import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
+import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
 @Component({
   selector: 'app-categories-matiere-premiere-page',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, BarreFiltresComponent, TriColonneComponent],
   templateUrl: './categories-matiere-premiere.page.html',
   styleUrl: './categories-matiere-premiere.page.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -30,6 +33,13 @@ export class CategoriesMatierePremierePage implements OnInit {
   private readonly alertes = inject(AlerteService);
 
   readonly items = signal<CategorieMatierePremiere[]>([]);
+
+  readonly liste = new ListeFiltree<CategorieMatierePremiere>({
+    source: this.items,
+    texte: (c) => [c.libelle, c.description],
+    colonnes: { id: (c) => c.id, libelle: (c) => c.libelle, description: (c) => c.description },
+    triParDefaut: { cle: 'libelle', sens: 'asc' },
+  });
   readonly loading = signal(true);
   readonly drawerOpen = signal(false);
   readonly editingItem = signal<CategorieMatierePremiere | null>(null);
