@@ -71,6 +71,7 @@ export class ModesDePaiementPage implements OnInit {
   readonly form = this.fb.nonNullable.group({
     libelle: ['', [Validators.required, Validators.maxLength(255)]],
     compte_en_caisse: [true],
+    exige_appartement: [false],
     ordre: [0, [Validators.min(0)]],
     statut: ['actif' as Statut],
   });
@@ -95,7 +96,13 @@ export class ModesDePaiementPage implements OnInit {
 
   openCreate(): void {
     this.editingItem.set(null);
-    this.form.reset({ libelle: '', compte_en_caisse: true, ordre: 0, statut: 'actif' });
+    this.form.reset({
+      libelle: '',
+      compte_en_caisse: true,
+      exige_appartement: false,
+      ordre: 0,
+      statut: 'actif',
+    });
     this.formError.set(null);
     this.drawerOpen.set(true);
   }
@@ -105,6 +112,7 @@ export class ModesDePaiementPage implements OnInit {
     this.form.reset({
       libelle: item.libelle,
       compte_en_caisse: item.compte_en_caisse,
+      exige_appartement: item.exige_appartement,
       ordre: item.ordre,
       statut: item.statut,
     });

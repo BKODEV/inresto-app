@@ -210,6 +210,25 @@
           </div>
         </div>
 
+        <!-- Repas compris dans l'hébergement : le restaurant n'encaisse rien,
+             la réception facturera le séjour. Sans appartement, la note n'est
+             pas rapprochable. -->
+        @if (modeExigeAppartement()) {
+          <label class="field-label" style="margin-top: 16px">
+            <span class="field-text">Appartement du client <span class="required">*</span></span>
+            <input
+              class="field-input"
+              type="text"
+              maxlength="255"
+              placeholder="Ex. B12"
+              formControlName="appartement"
+            />
+            <span class="field-hint">
+              Imprimé sur l'addition et le reçu, avec une ligne pour la signature du client.
+            </span>
+          </label>
+        }
+
         <label class="field-label" style="margin-top: 16px">
           <span class="field-text">Montant encaissé <span class="required">*</span></span>
           <input
@@ -295,8 +314,8 @@
              enchaîner : espèces puis carte, acompte, partage d'addition. -->
         @if (!soldeLaNote()) {
           <p class="reglement-apres">
-            Paiement partiel : il restera <strong>{{ resteApres() | montant }}</strong
-            >, la note reste dans la file.
+            Paiement partiel : il restera <strong>{{ resteApres() | montant }}</strong>, la note
+            reste dans la file.
           </p>
         } @else {
           <p class="reglement-apres reglement-apres-solde">

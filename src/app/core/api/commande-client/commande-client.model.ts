@@ -185,6 +185,11 @@ export interface StorePaiementPayload {
   pourboire?: number | null;
   montant_recu?: number | null;
   reference_externe?: string | null;
+  /**
+   * Séjour à facturer, exigé par un mode `exige_appartement` si la note ne le
+   * porte pas encore. L'API le recopie sur la note.
+   */
+  appartement?: string | null;
 }
 
 export interface StoreRemisePayload {

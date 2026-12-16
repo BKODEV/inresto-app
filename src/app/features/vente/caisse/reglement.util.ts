@@ -75,11 +75,30 @@ export function pourboireApresAvoirGardeLaMonnaie(saisie: SaisieReglement): numb
 export function payloadPaiement(
   modeDePaiementId: number,
   saisie: SaisieReglement,
+  appartement: string | null = null,
 ): StorePaiementPayload {
-  return {
+  const payload: StorePaiementPayload = {
     mode_de_paiement_id: modeDePaiementId,
     montant: saisie.montant,
     pourboire: saisie.pourboire > 0 ? saisie.pourboire : null,
     montant_recu: saisie.enTiroir ? saisie.recu : null,
   };
+
+  const sejour = (appartement ?? '').trim();
+  if (sejour !== '') {
+    payload.appartement = sejour;
+  }
+
+  return payload;
+}
+
+/**
+ * Règlement par l'hébergement sans appartement : la réception ne saurait pas
+ * quel séjour facturer. L'API le refuse ; l'annoncer évite l'aller-retour.
+ */
+export function appartementManquant(
+  exigeAppartement: boolean,
+  appartement: string | null,
+): boolean {
+  return exigeAppartement && (appartement ?? '').trim() === '';
 }

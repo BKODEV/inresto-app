@@ -61,6 +61,16 @@
         </select>
       </label>
 
+      <label class="field-label">
+        <span class="field-text">Règlement</span>
+        <select class="field-select" (change)="onModeChange($any($event.target).value)">
+          <option value="" [selected]="selectedModeId() === null">Tous les modes</option>
+          @for (m of modes(); track m.id) {
+            <option [value]="m.id" [selected]="selectedModeId() === m.id">{{ m.libelle }}</option>
+          }
+        </select>
+      </label>
+
       @if (totalSession() > 0) {
         <div class="encaisse-total">
           <span class="field-text">Notes encaissées</span>
@@ -131,6 +141,9 @@
               <th>Heure</th>
               <th>Note</th>
               <th>Table</th>
+              <!-- Le séjour à facturer quand le repas est compris dans
+                   l'hébergement : c'est la colonne que la réception relit. -->
+              <th>Appartement</th>
               <th>Serveur</th>
               <!-- Qui a clôturé la note : la piste d'audit de la caisse. Le
                    serveur a ouvert la note, le caissier l'a soldée — ce n'est
@@ -151,6 +164,7 @@
                   </a>
                 </td>
                 <td class="td-primary">{{ v.table_numero ?? v.table?.numero ?? '—' }}</td>
+                <td>{{ v.appartement_nom ?? '—' }}</td>
                 <td>{{ v.serveur ?? '—' }}</td>
                 <td>
                   {{ v.encaisse_par_nom ?? '—' }}

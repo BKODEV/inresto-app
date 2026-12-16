@@ -11,6 +11,7 @@ import {
 import { SessionCaisse } from '../../../core/api/session-caisse/session-caisse.model';
 import { SessionCaisseService } from '../../../core/api/session-caisse/session-caisse.service';
 import { CaisseService } from '../../../core/api/caisse/caisse.service';
+import { ModeDePaiementService } from '../../../core/api/mode-de-paiement/mode-de-paiement.service';
 import { PdfService } from '../../../core/api/pdf/pdf.service';
 import { SelectedSiteService } from '../../../core/site/selected-site.service';
 
@@ -73,6 +74,7 @@ describe('VentesPage — ventes d’une session de caisse', () => {
         { provide: CommandeClientService, useValue: { listPagine } },
         { provide: SessionCaisseService, useValue: { list: () => of(sessions) } },
         { provide: CaisseService, useValue: { list: () => of([]) } },
+        { provide: ModeDePaiementService, useValue: { list: () => of([]) } },
         { provide: PdfService, useValue: { recuClient: () => of(new Blob()) } },
         {
           provide: SelectedSiteService,
@@ -95,6 +97,26 @@ describe('VentesPage — ventes d’une session de caisse', () => {
     expect(filtres.statut).toEqual(['encaissee']);
     expect(filtres.session_caisse_id).toBe(9);
     expect(filtres.avec_paiements).toBe(true);
+  });
+
+  /**
+   * Le point des repas compris dans l'hébergement : la réception relit les
+   * notes réglées par ce mode, appartement par appartement.
+   */
+  it('filtre par mode de paiement et repart de la première page', () => {
+    const { page, listPagine } = creer();
+
+    page.onCaisseChange('3');
+    page.onModeChange('2');
+
+    const filtres = listPagine.mock.calls.at(-1)![0] as CommandeFiltres;
+    expect(filtres.mode_de_paiement_id).toBe(2);
+    expect(filtres.page).toBe(1);
+
+    page.onModeChange('');
+    expect(
+      (listPagine.mock.calls.at(-1)![0] as CommandeFiltres).mode_de_paiement_id,
+    ).toBeUndefined();
   });
 
   it('ouvre sur la session en cours plutôt que sur la plus récemment ouverte', () => {

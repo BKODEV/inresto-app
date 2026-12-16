@@ -23,6 +23,8 @@ import { CommandeClient } from '../../../core/api/commande-client/commande-clien
 import { SessionCaisseService } from '../../../core/api/session-caisse/session-caisse.service';
 import { SessionCaisse } from '../../../core/api/session-caisse/session-caisse.model';
 import { CaisseService } from '../../../core/api/caisse/caisse.service';
+import { ModeDePaiementService } from '../../../core/api/mode-de-paiement/mode-de-paiement.service';
+import { ModeDePaiement } from '../../../core/api/mode-de-paiement/mode-de-paiement.model';
 import { Caisse } from '../../../core/api/caisse/caisse.model';
 import { PdfService, ouvrirPdfDansOnglet } from '../../../core/api/pdf/pdf.service';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
@@ -64,6 +66,7 @@ export class VentesPage implements OnInit {
   private readonly commandeService = inject(CommandeClientService);
   private readonly sessionService = inject(SessionCaisseService);
   private readonly caisseService = inject(CaisseService);
+  private readonly modeService = inject(ModeDePaiementService);
   private readonly pdfService = inject(PdfService);
   private readonly selectedSite = inject(SelectedSiteService);
   private readonly destroyRef = inject(DestroyRef);
@@ -86,6 +89,17 @@ export class VentesPage implements OnInit {
   readonly sessionCourante = computed(
     () => this.sessions().find((s) => s.id === this.selectedSessionId()) ?? null,
   );
+
+  /**
+   * Tous les modes, inactifs compris : on relit l'historique, et un mode
+   * désactivé depuis a pu régler des notes de la session.
+   */
+  readonly modes = signal<ModeDePaiement[]>([]);
+  /**
+   * Filtre par mode. « Hébergement » donne la liste des repas à faire facturer
+   * par la réception, appartement par appartement.
+   */
+  readonly selectedModeId = signal<number | null>(null);
 
   readonly ventes = signal<CommandeClient[]>([]);
   readonly pagination = signal<Pagination | null>(null);
@@ -150,6 +164,11 @@ export class VentesPage implements OnInit {
   }
 
   ngOnInit(): void {
+    this.modeService
+      .list()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({ next: (modes) => this.modes.set(modes), error: () => this.modes.set([]) });
+
     this.caisseService
       .list()
       .pipe(takeUntilDestroyed(this.destroyRef))
@@ -172,6 +191,14 @@ export class VentesPage implements OnInit {
     const id = Number(valeur);
     this.selectedSessionId.set(id);
     this.charger(id, 1);
+  }
+
+  onModeChange(valeur: string): void {
+    this.selectedModeId.set(valeur === '' ? null : Number(valeur));
+    const sessionId = this.selectedSessionId();
+    if (sessionId !== null) {
+      this.charger(sessionId, 1);
+    }
   }
 
   allerPage(page: number): void {
@@ -246,6 +273,7 @@ export class VentesPage implements OnInit {
         session_caisse_id: sessionId,
         statut: ['encaissee'],
         avec_paiements: true,
+        mode_de_paiement_id: this.selectedModeId() ?? undefined,
         per_page: PAR_PAGE,
         page,
       })

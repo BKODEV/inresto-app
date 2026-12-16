@@ -49,6 +49,7 @@ import {
 import {
   SaisieReglement,
   monnaieARendre,
+  appartementManquant,
   payloadPaiement,
   pourboireApresAvoirGardeLaMonnaie,
   recuInsuffisant,
@@ -108,12 +109,52 @@ export class CommandeVenteDetailPage implements OnInit {
   readonly peutEncaisser = computed(() => this.auth.hasPermission('commande_client.encaisser'));
   readonly peutSaisirPaiement = computed(() => this.auth.hasPermission('paiement.create'));
   readonly peutAppliquerRemise = computed(() => this.auth.hasPermission('remise.create'));
+  /** Le serveur le note à la commande, le caissier le complète au règlement. */
+  readonly peutNoterAppartement = computed(
+    () =>
+      this.auth.hasPermission('commande_client.update') ||
+      this.auth.hasPermission('commande_client.encaisser'),
+  );
 
   readonly statut = computed<StatutCommandeClient | null>(() => this.commande()?.statut ?? null);
   readonly estOuverte = computed(() => this.statut() === 'ouverte');
   readonly estEnvoyee = computed(() => this.statut() === 'envoyee_en_cuisine');
   readonly estServie = computed(() => this.statut() === 'servie');
   private readonly heure = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'short' });
+
+  /**
+   * Note ou corrige l'appartement du client : repas imputé au séjour, que la
+   * réception facturera. Champ vide = appartement effacé.
+   */
+  async modifierAppartement(): Promise<void> {
+    const c = this.commande();
+    if (c === null) {
+      return;
+    }
+    const saisi = await this.alertes.saisir({
+      titre: 'Appartement du client',
+      texte: "Pour un repas compris dans l'hébergement. Laisser vide pour l'effacer.",
+      placeholder: 'Ex. B12',
+      valeur: c.appartement_nom ?? '',
+      confirmer: 'Enregistrer',
+    });
+    if (saisi === null) {
+      return;
+    }
+    this.commandeService
+      .definirAppartement(c.id, saisi.trim() === '' ? null : saisi.trim())
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (maj) => {
+          this.commande.update((courante) =>
+            courante === null ? courante : { ...courante, appartement_nom: maj.appartement_nom },
+          );
+          this.alertes.succes('Appartement enregistré.');
+        },
+        error: (err: HttpErrorResponse) =>
+          this.alertes.erreur(apiErrorMessage(err, "Impossible d'enregistrer l'appartement.")),
+      });
+  }
 
   // ── Panier local ────────────────────────────────────────────────────────
   // Les plats s'empilent ici sans toucher au réseau, et partent en un seul
@@ -158,7 +199,9 @@ export class CommandeVenteDetailPage implements OnInit {
   });
   readonly prixMenuChoisi = computed(() => {
     const menu = this.menuEnChoix();
-    return menu === null ? 0 : Number(menu.cp.prix_vente) + supplementTotal(menu.sections, this.choixMenu());
+    return menu === null
+      ? 0
+      : Number(menu.cp.prix_vente) + supplementTotal(menu.sections, this.choixMenu());
   });
   private readonly compositions = new Map<number, SectionMenu[]>();
   readonly propositionsDisponibles = propositionsDisponibles;
@@ -222,6 +265,7 @@ export class CommandeVenteDetailPage implements OnInit {
     montant: [0, [Validators.required, Validators.min(0.01)]],
     montant_recu: [0],
     pourboire: [0],
+    appartement: [''],
   });
 
   // Mêmes trois montants qu'au poste de caisse : ce tiroir est celui du
@@ -235,6 +279,11 @@ export class CommandeVenteDetailPage implements OnInit {
   /** Le mode retenu alimente-t-il le tiroir ? Il rend le billet obligatoire. */
   readonly modeEnTiroir = computed(
     () => this.modes().find((m) => m.id === this.modeSaisi())?.compte_en_caisse ?? false,
+  );
+
+  /** Repas compris dans l'hébergement : il faut dire quel séjour facturer. */
+  readonly modeExigeAppartement = computed(
+    () => this.modes().find((m) => m.id === this.modeSaisi())?.exige_appartement ?? false,
   );
 
   private readonly saisie = computed<SaisieReglement>(() => ({
@@ -455,7 +504,9 @@ export class CommandeVenteDetailPage implements OnInit {
 
   private demarrerChoix(cp: CarteProduit, sections: SectionMenu[]): void {
     if (sections.length === 0 || sections.some((s) => propositionsDisponibles(s).length === 0)) {
-      this.error.set(`« ${cp.produit?.libelle ?? 'Ce menu'} » n'a plus de plat disponible dans une de ses sections.`);
+      this.error.set(
+        `« ${cp.produit?.libelle ?? 'Ce menu'} » n'a plus de plat disponible dans une de ses sections.`,
+      );
       return;
     }
     this.choixMenu.set(initialiserChoix(sections));
@@ -743,6 +794,7 @@ export class CommandeVenteDetailPage implements OnInit {
       montant: Number(this.commande()?.reste_a_payer ?? 0),
       montant_recu: 0,
       pourboire: 0,
+      appartement: this.commande()?.appartement_nom ?? '',
     });
     this.formError.set(null);
     this.drawerMode.set('paiement');
@@ -778,12 +830,24 @@ export class CommandeVenteDetailPage implements OnInit {
 
       return;
     }
+    const appartement = this.paiementForm.getRawValue().appartement;
+    if (appartementManquant(this.modeExigeAppartement(), appartement)) {
+      this.formError.set(
+        "Saisissez l'appartement du client : c'est le séjour que la réception facturera.",
+      );
+
+      return;
+    }
     this.busy.set(true);
     this.formError.set(null);
     this.commandeService
       .ajouterPaiement(
         this.commandeId,
-        payloadPaiement(this.paiementForm.getRawValue().mode_de_paiement_id, this.saisie()),
+        payloadPaiement(
+          this.paiementForm.getRawValue().mode_de_paiement_id,
+          this.saisie(),
+          this.modeExigeAppartement() ? appartement : null,
+        ),
       )
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({

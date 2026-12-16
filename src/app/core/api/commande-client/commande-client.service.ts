@@ -43,6 +43,8 @@ export interface CommandeFiltres {
   table_id?: number;
   session_caisse_id?: number;
   statut?: StatutCommandeClient[];
+  /** Notes réglées (au moins en partie) par ce mode. Réservé à `paiement.view`. */
+  mode_de_paiement_id?: number;
   /** Charge les paiements et leur mode. Réservé à `paiement.view` côté API. */
   avec_paiements?: boolean;
   per_page?: number;
@@ -84,6 +86,9 @@ export class CommandeClientService {
     }
     if (filters?.session_caisse_id) {
       params = params.set('session_caisse_id', filters.session_caisse_id);
+    }
+    if (filters?.mode_de_paiement_id) {
+      params = params.set('mode_de_paiement_id', filters.mode_de_paiement_id);
     }
     for (const statut of filters?.statut ?? []) {
       params = params.append('statut[]', statut);
@@ -146,6 +151,13 @@ export class CommandeClientService {
     const corps = ligneIds.length > 0 ? { lignes: ligneIds } : {};
     return this.http
       .post<ApiResponse<CommandeClient>>(`${this.base}/${id}/servir`, corps)
+      .pipe(map((r) => r.data));
+  }
+
+  /** Note ou corrige l'appartement du client ; vide, il l'efface. */
+  definirAppartement(id: number, appartement: string | null): Observable<CommandeClient> {
+    return this.http
+      .put<ApiResponse<CommandeClient>>(`${this.base}/${id}/appartement`, { appartement })
       .pipe(map((r) => r.data));
   }
 

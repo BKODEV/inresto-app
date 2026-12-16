@@ -1,5 +1,6 @@
 import {
   SaisieReglement,
+  appartementManquant,
   monnaieARendre,
   payloadPaiement,
   pourboireApresAvoirGardeLaMonnaie,
@@ -110,5 +111,24 @@ describe('payloadPaiement', () => {
 
   it('transmet le pourboire dès qu’il existe', () => {
     expect(payloadPaiement(5, saisie({ recu: 10000, pourboire: 1000 })).pourboire).toBe(1000);
+  });
+});
+
+describe('appartement d’un règlement par l’hébergement', () => {
+  it('joint l’appartement au paiement, sans espaces', () => {
+    expect(payloadPaiement(2, saisie({ enTiroir: false }), '  B12 ').appartement).toBe('B12');
+  });
+
+  it('n’envoie pas d’appartement vide', () => {
+    expect(payloadPaiement(2, saisie({ enTiroir: false }), '   ')).not.toHaveProperty(
+      'appartement',
+    );
+  });
+
+  it('signale l’appartement manquant seulement si le mode l’exige', () => {
+    expect(appartementManquant(true, '')).toBe(true);
+    expect(appartementManquant(true, ' ')).toBe(true);
+    expect(appartementManquant(true, 'B12')).toBe(false);
+    expect(appartementManquant(false, '')).toBe(false);
   });
 });

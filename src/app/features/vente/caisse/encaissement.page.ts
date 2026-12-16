@@ -30,6 +30,7 @@ import { apiErrorMessage } from '../../../core/api/api-error.util';
 import {
   SaisieReglement,
   monnaieARendre,
+  appartementManquant,
   payloadPaiement,
   pourboireApresAvoirGardeLaMonnaie,
   recuInsuffisant,
@@ -140,6 +141,7 @@ export class EncaissementPage implements OnInit {
     montant: [0, [Validators.required, Validators.min(0.01)]],
     montant_recu: [0],
     pourboire: [0],
+    appartement: [''],
   });
 
   private readonly montantSaisi = signal(0);
@@ -153,6 +155,11 @@ export class EncaissementPage implements OnInit {
    */
   readonly modeEnTiroir = computed(
     () => this.modes().find((m) => m.id === this.modeSaisi())?.compte_en_caisse ?? false,
+  );
+
+  /** Repas compris dans l'hébergement : il faut dire quel séjour facturer. */
+  readonly modeExigeAppartement = computed(
+    () => this.modes().find((m) => m.id === this.modeSaisi())?.exige_appartement ?? false,
   );
 
   /**
@@ -285,6 +292,7 @@ export class EncaissementPage implements OnInit {
       montant: Number(commande.reste_a_payer),
       montant_recu: 0,
       pourboire: 0,
+      appartement: commande.appartement_nom ?? '',
     });
   }
 
@@ -370,6 +378,14 @@ export class EncaissementPage implements OnInit {
 
       return;
     }
+    const appartement = this.reglementForm.getRawValue().appartement;
+    if (appartementManquant(this.modeExigeAppartement(), appartement)) {
+      this.formError.set(
+        "Saisissez l'appartement du client : c'est le séjour que la réception facturera.",
+      );
+
+      return;
+    }
     if (this.recuInsuffisant()) {
       this.formError.set('Le montant reçu est inférieur au montant encaissé.');
 
@@ -384,6 +400,7 @@ export class EncaissementPage implements OnInit {
     const paiement = payloadPaiement(
       this.reglementForm.getRawValue().mode_de_paiement_id,
       this.saisie(),
+      this.modeExigeAppartement() ? appartement : null,
     );
 
     this.commandeService

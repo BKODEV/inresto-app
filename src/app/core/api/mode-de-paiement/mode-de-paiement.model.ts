@@ -11,6 +11,11 @@ export interface ModeDePaiement {
    * caisse.
    */
   compte_en_caisse: boolean;
+  /**
+   * Le règlement par ce mode exige l'appartement du client : c'est le repas
+   * compris dans l'hébergement, que la réception facturera au séjour.
+   */
+  exige_appartement: boolean;
   /** Ordre des boutons à la caisse, et départage pour la présélection. */
   ordre: number;
   statut: Statut;
@@ -21,6 +26,7 @@ export interface ModeDePaiement {
 export interface CreateModeDePaiementPayload {
   libelle: string;
   compte_en_caisse?: boolean;
+  exige_appartement?: boolean;
   ordre?: number;
   statut?: Statut;
 }

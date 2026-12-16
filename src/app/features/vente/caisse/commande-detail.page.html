@@ -31,6 +31,15 @@
               <span class="badge badge-danger">Annulée</span>
             }
           }
+          <!-- Repas compris dans l'hébergement : le séjour à facturer. -->
+          @if (c.appartement_nom) {
+            <span class="badge badge-info">Appartement {{ c.appartement_nom }}</span>
+          }
+          @if (!estTerminee() && peutNoterAppartement()) {
+            <button class="btn btn-secondary" type="button" (click)="modifierAppartement()">
+              {{ c.appartement_nom ? "Modifier l'appartement" : '+ Appartement' }}
+            </button>
+          }
         </div>
       </div>
     </div>
@@ -443,6 +452,21 @@
           }
         </div>
       </div>
+      @if (modeExigeAppartement()) {
+        <label class="field-label" style="margin-top: 16px">
+          <span class="field-text">Appartement du client <span class="required">*</span></span>
+          <input
+            class="field-input"
+            type="text"
+            maxlength="255"
+            placeholder="Ex. B12"
+            formControlName="appartement"
+          />
+          <span class="field-hint">
+            Imprimé sur l'addition et le reçu, avec une ligne pour la signature du client.
+          </span>
+        </label>
+      }
       <label class="field-label" style="margin-top: 16px">
         <span class="field-text">Montant <span class="required">*</span></span>
         <input class="field-input" type="number" min="0.01" step="0.01" formControlName="montant" />
@@ -636,8 +660,15 @@
           </div>
           <div class="choix-plats">
             @for (p of propositionsDisponibles(section); track p.produit_id) {
-              <div class="choix-plat" [class.choix-plat--pris]="nombrePris(section.id, p.produit_id) > 0">
-                <button type="button" class="choix-bouton" (click)="choisirPlat(section, p.produit_id)">
+              <div
+                class="choix-plat"
+                [class.choix-plat--pris]="nombrePris(section.id, p.produit_id) > 0"
+              >
+                <button
+                  type="button"
+                  class="choix-bouton"
+                  (click)="choisirPlat(section, p.produit_id)"
+                >
                   <span>{{ p.libelle }}</span>
                   @if (+p.supplement > 0) {
                     <span class="choix-supplement">+{{ p.supplement | montant }}</span>
@@ -645,7 +676,14 @@
                 </button>
                 @if (section.nombre_choix > 1 && nombrePris(section.id, p.produit_id) > 0) {
                   <span class="choix-n">{{ nombrePris(section.id, p.produit_id) }}×</span>
-                  <button class="btn-icon" type="button" title="Retirer un" (click)="retirerPlat(section.id, p.produit_id)">−</button>
+                  <button
+                    class="btn-icon"
+                    type="button"
+                    title="Retirer un"
+                    (click)="retirerPlat(section.id, p.produit_id)"
+                  >
+                    −
+                  </button>
                 }
               </div>
             }
@@ -655,7 +693,12 @@
     </div>
     <div class="drawer-footer">
       <button class="btn btn-secondary" type="button" (click)="fermerChoixMenu()">Annuler</button>
-      <button class="btn btn-primary" type="button" [disabled]="!menuComplet()" (click)="validerChoixMenu()">
+      <button
+        class="btn btn-primary"
+        type="button"
+        [disabled]="!menuComplet()"
+        (click)="validerChoixMenu()"
+      >
         Ajouter · {{ prixMenuChoisi() | montant }}
       </button>
     </div>
