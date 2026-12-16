@@ -1,9 +1,13 @@
 <div class="periode-filtre">
   <div class="pf-field">
     <label class="field-label">Période</label>
-    <select class="field-select" [value]="periode()" (change)="setPeriode($any($event.target).value)">
+    <!-- `[selected]` sur chaque option, et non `[value]` sur le select : la
+         valeur du select est posée AVANT que le @for crée ses options, le
+         navigateur retombait alors sur la première (« Jour ») pendant que le
+         filtre émis restait « mois ». -->
+    <select class="field-select" (change)="setPeriode($any($event.target).value)">
       @for (p of periodes; track p.value) {
-        <option [value]="p.value">{{ p.label }}</option>
+        <option [value]="p.value" [selected]="p.value === periode()">{{ p.label }}</option>
       }
     </select>
   </div>
