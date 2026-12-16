@@ -336,6 +336,10 @@ export class TablesPage implements OnInit {
 
     if (groups.some((g) => g.invalid)) {
       groups.forEach((g) => g.markAllAsTouched());
+      this.alertes.erreur(
+        'Une ligne est incomplète : numéro (50 caractères max.) et capacité sont obligatoires.',
+        'Tables non créées',
+      );
       return;
     }
 
@@ -347,6 +351,7 @@ export class TablesPage implements OnInit {
         Object.fromEntries([...doublons].map((i) => [i, 'Ce numéro apparaît deux fois.'])),
       );
       this.lotError.set('Deux tables portent le même numéro.');
+      this.alertes.erreur('Deux tables portent le même numéro.', 'Tables non créées');
       return;
     }
 
@@ -376,6 +381,9 @@ export class TablesPage implements OnInit {
           this.lotSaving.set(false);
           this.lotLineErrors.set(erreursParLigne(err));
           this.lotError.set(apiErrorMessage(err, 'Création en série impossible.'));
+          // Le message du tiroir est en haut, hors de l'écran sur tablette une
+          // fois descendu jusqu'au bouton : on le double d'un bandeau.
+          this.alertes.erreur(this.lotError() ?? '', 'Tables non créées');
         },
       });
   }
