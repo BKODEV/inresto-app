@@ -1,11 +1,12 @@
 import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
-import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { provideRouter, withComponentInputBinding, withNavigationErrorHandler } from '@angular/router';
 import { provideClientHydration, withEventReplay, withNoIncrementalHydration } from '@angular/platform-browser';
 import { provideHttpClient, withFetch, withInterceptors } from '@angular/common/http';
 import { provideEchartsCore } from 'ngx-echarts';
 import { firstValueFrom, of, timeout } from 'rxjs';
 
 import { routes } from './app.routes';
+import { gererErreurNavigation } from './core/navigation/erreur-navigation';
 import { authInterceptor } from './core/auth/auth.interceptor';
 import { AuthService } from './core/auth/auth.service';
 import { loadEchartsCore } from './shared/chart/echarts-core';
@@ -13,7 +14,12 @@ import { loadEchartsCore } from './shared/chart/echarts-core';
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideRouter(routes, withComponentInputBinding()),
+    provideRouter(
+      routes,
+      withComponentInputBinding(),
+      // Une navigation en échec restait muette : le clic « ne faisait rien ».
+      withNavigationErrorHandler(gererErreurNavigation),
+    ),
     provideHttpClient(withFetch(), withInterceptors([authInterceptor])),
     provideClientHydration(withEventReplay(), withNoIncrementalHydration()),
     // ECharts chargé paresseusement, modules tree-shakés (cf. echarts-core.ts).
