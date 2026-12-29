@@ -12,6 +12,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { DatePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 
 import { CaisseService } from '../../../core/api/caisse/caisse.service';
@@ -32,12 +33,30 @@ import { modesProposables } from '../../../core/api/mode-de-paiement/mode-de-pai
 import { VersementService } from '../../../core/api/versement/versement.service';
 import { DestinationVersement, Versement } from '../../../core/api/versement/versement.model';
 import { AuthService } from '../../../core/auth/auth.service';
+import { AlerteService } from '../../../core/alertes/alerte.service';
 import { MontantPipe, MontantSignePipe } from '../../../shared/format/nombre.pipes';
 import { ListeFiltree } from '../../../shared/liste/liste-filtree';
 import { BarreFiltresComponent } from '../../../shared/liste/barre-filtres.component';
 import { TriColonneComponent } from '../../../shared/liste/tri-colonne.component';
 
-type DrawerMode = 'ouvrir' | 'fermer' | 'verser' | 'position';
+type DrawerMode = 'ouvrir' | 'differee' | 'fermer' | 'verser' | 'position';
+
+/** Valeur d'un `<input type="datetime-local">` (heure locale) → ISO 8601. */
+export function localVersIso(valeur: string): string | null {
+  if (valeur.trim() === '') {
+    return null;
+  }
+  const date = new Date(valeur);
+
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+/** Date → valeur d'un `<input type="datetime-local">`, en heure locale. */
+export function isoVersLocal(date: Date): string {
+  const deux = (n: number): string => String(n).padStart(2, '0');
+
+  return `${date.getFullYear()}-${deux(date.getMonth() + 1)}-${deux(date.getDate())}T${deux(date.getHours())}:${deux(date.getMinutes())}`;
+}
 
 @Component({
   selector: 'app-sessions-page',
@@ -45,6 +64,7 @@ type DrawerMode = 'ouvrir' | 'fermer' | 'verser' | 'position';
   imports: [
     ReactiveFormsModule,
     DatePipe,
+    RouterLink,
     SiteRequisComponent,
     MontantPipe,
     MontantSignePipe,
@@ -65,6 +85,7 @@ export class SessionsPage implements OnInit {
   private readonly modeService = inject(ModeDePaiementService);
   private readonly versementService = inject(VersementService);
   private readonly auth = inject(AuthService);
+  private readonly alertes = inject(AlerteService);
 
   // Toutes les caisses chargées, puis restreintes au site global (via leur PDV).
   private readonly allCaisses = signal<Caisse[]>([]);
@@ -153,9 +174,71 @@ export class SessionsPage implements OnInit {
     { valeur: 'autre', libelle: 'Autre' },
   ];
 
+  /** La session du jour. Une saisie différée vit à côté, sans l'occuper. */
   readonly sessionOuverte = computed(
-    () => this.sessions().find((s) => s.statut === 'ouverte') ?? null,
+    () => this.sessions().find((s) => s.statut === 'ouverte' && !s.saisie_differee) ?? null,
   );
+
+  /** Rattrapage en cours sur cette caisse (une seule à la fois). */
+  readonly differeeOuverte = computed(
+    () => this.sessions().find((s) => s.statut === 'ouverte' && s.saisie_differee) ?? null,
+  );
+
+  /** Réparer une ouverture par erreur. Permission dédiée, hors des rôles par défaut. */
+  readonly peutSupprimer = computed(() => this.auth.hasPermission('session_caisse.supprimer'));
+
+  /**
+   * Supprime une session ouverte par erreur. L'API refuse dès qu'il s'y est
+   * passé quelque chose (plat, paiement, versement) : son message s'affiche
+   * tel quel, la session se ferme alors normalement.
+   */
+  async supprimer(session: SessionCaisse): Promise<void> {
+    const ok = await this.alertes.confirmer({
+      titre: `Supprimer la session #${session.id} ?`,
+      texte:
+        'À réserver à une session ouverte par erreur. Les notes vides qu’elle porte disparaissent avec elle. Cette action est irréversible.',
+      confirmer: 'Supprimer',
+      danger: true,
+    });
+    if (!ok) {
+      return;
+    }
+    this.sessionService
+      .supprimer(session.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: () => {
+          this.sessions.update((list) => list.filter((s) => s.id !== session.id));
+          this.alertes.succes(`Session #${session.id} supprimée.`);
+        },
+        error: (err: HttpErrorResponse) =>
+          this.alertes.erreur(
+            apiErrorMessage(err, 'Suppression impossible.'),
+            'Session non supprimée',
+          ),
+      });
+  }
+
+  readonly peutSaisieDifferee = computed(() =>
+    this.auth.hasPermission('session_caisse.saisie_differee'),
+  );
+
+  /**
+   * Fermer malgré des notes servies non réglées (un résident qui paiera
+   * demain) : elles passent sur la session suivante. Permission dédiée.
+   */
+  readonly peutReporterImpayes = computed(() =>
+    this.auth.hasPermission('session_caisse.reporter_impayes'),
+  );
+
+  readonly differeeForm = this.fb.nonNullable.group({
+    ouvert_le: ['', Validators.required],
+    fonds_initial: [0, [Validators.min(0)]],
+    notes: [''],
+  });
+
+  /** La session en cours de fermeture est-elle un rattrapage ? */
+  readonly fermetureDifferee = computed(() => this.closingSession()?.saisie_differee === true);
 
   readonly ouvrirForm = this.fb.nonNullable.group({
     fonds_initial: [0, [Validators.min(0)]],
@@ -167,6 +250,10 @@ export class SessionsPage implements OnInit {
     // service suivant ne pourrait pas démarrer.
     forcer: [false],
     motif_forcage: [''],
+    // Saisie différée : fin de la période rattrapée (datetime-local).
+    date_fin: [''],
+    reporter_impayes: [false],
+    motif_report: [''],
   });
 
   readonly peutForcer = computed(() => this.auth.hasPermission('session_caisse.forcer_fermeture'));
@@ -184,6 +271,44 @@ export class SessionsPage implements OnInit {
    * à la banque quand il arrive.
    */
   readonly constats = signal<Record<number, number | null>>({});
+
+  /**
+   * Fermer pour CORRIGER, pas pour compter : le théorique s'affiche à côté de
+   * chaque champ. Réservé à une permission dédiée (super-admin d'office), et
+   * toujours vrai pour une saisie différée, qui n'a pas de tiroir physique à
+   * protéger. L'API trace la fermeture comme « théorique visible ».
+   */
+  readonly peutVoirTheoriqueFermeture = computed(() =>
+    this.auth.hasPermission('session_caisse.voir_theorique_fermeture'),
+  );
+  readonly theoriqueVisible = computed(
+    () => this.fermetureDifferee() || this.peutVoirTheoriqueFermeture(),
+  );
+  /** Théorique par mode de paiement, chargé à l'ouverture du tiroir de fermeture. */
+  readonly theoriqueFermeture = signal<Record<number, number> | null>(null);
+
+  /** Recopie le théorique dans chaque champ : le point de départ d'une correction. */
+  reprendreTheorique(): void {
+    const theorique = this.theoriqueFermeture();
+    if (theorique === null) {
+      return;
+    }
+    const constats: Record<number, number | null> = {};
+    for (const mode of this.modes()) {
+      constats[mode.id] = theorique[mode.id] ?? 0;
+    }
+    this.constats.set(constats);
+  }
+
+  /** Écart saisi − théorique pour un mode, ou null tant que rien n'est saisi. */
+  ecartFermeture(modeId: number): number | null {
+    const constat = this.constats()[modeId];
+    const theorique = this.theoriqueFermeture();
+    if (constat === null || constat === undefined || theorique === null) {
+      return null;
+    }
+    return constat - (theorique[modeId] ?? 0);
+  }
 
   /**
    * Tout moyen de paiement accepté est vérifiable le soir même : on compte le
@@ -380,13 +505,38 @@ export class SessionsPage implements OnInit {
 
   openFermer(session: SessionCaisse): void {
     this.closingSession.set(session);
-    this.fermerForm.reset({ notes: '', forcer: false, motif_forcage: '' });
+    this.fermerForm.reset({
+      notes: '',
+      forcer: false,
+      motif_forcage: '',
+      date_fin: '',
+      reporter_impayes: false,
+      motif_report: '',
+    });
     // Toutes les cases vides : le formulaire ne souffle AUCUN montant attendu,
     // ni pour le tiroir ni pour le terminal. Le montrer inviterait à le
     // recopier au lieu de compter, et le rapprochement ne vaudrait plus rien.
     this.constats.set({});
     this.formError.set(null);
+    this.theoriqueFermeture.set(null);
     this.drawerMode.set('fermer');
+
+    // Sauf pour qui corrige : lui voit le théorique, l'API garde la trace.
+    if (this.theoriqueVisible()) {
+      this.sessionService
+        .position(session.id)
+        .pipe(takeUntilDestroyed(this.destroyRef))
+        .subscribe({
+          next: (position) => {
+            const theorique: Record<number, number> = {};
+            for (const c of position.contenants) {
+              theorique[c.mode_de_paiement_id] = c.theorique;
+            }
+            this.theoriqueFermeture.set(theorique);
+          },
+          error: () => this.theoriqueFermeture.set(null),
+        });
+    }
   }
 
   onConstat(modeId: number, valeur: string): void {
@@ -395,6 +545,47 @@ export class SessionsPage implements OnInit {
       ...actuels,
       [modeId]: nombre === null || Number.isNaN(nombre) ? null : nombre,
     }));
+  }
+
+  openDifferee(): void {
+    // Hier midi par défaut : le cas courant est de rattraper la veille.
+    const hier = new Date();
+    hier.setDate(hier.getDate() - 1);
+    hier.setHours(12, 0, 0, 0);
+    this.differeeForm.reset({ ouvert_le: isoVersLocal(hier), fonds_initial: 0, notes: '' });
+    this.formError.set(null);
+    this.drawerMode.set('differee');
+  }
+
+  ouvrirDifferee(): void {
+    const caisseId = this.selectedCaisseId();
+    const raw = this.differeeForm.getRawValue();
+    const ouvertLe = localVersIso(raw.ouvert_le);
+    if (this.differeeForm.invalid || this.saving() || caisseId === null || ouvertLe === null) {
+      this.formError.set(ouvertLe === null ? 'Indiquez le début de la période à rattraper.' : null);
+      return;
+    }
+    this.saving.set(true);
+    this.formError.set(null);
+    this.sessionService
+      .ouvrirDifferee({
+        caisse_id: caisseId,
+        ouvert_le: ouvertLe,
+        fonds_initial: raw.fonds_initial,
+        notes: raw.notes.trim() || null,
+      })
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (session) => {
+          this.sessions.update((list) => [session, ...list]);
+          this.saving.set(false);
+          this.drawerMode.set(null);
+        },
+        error: (err: HttpErrorResponse) => {
+          this.saving.set(false);
+          this.formError.set(apiErrorMessage(err, 'Ouverture de la saisie différée impossible.'));
+        },
+      });
   }
 
   closeDrawer(): void {
@@ -454,9 +645,26 @@ export class SessionsPage implements OnInit {
       this.fermerForm.markAllAsTouched();
       return;
     }
-    const forcer = this.fermerForm.getRawValue().forcer && this.peutForcer();
+    const raw = this.fermerForm.getRawValue();
+    const forcer = raw.forcer && this.peutForcer();
+    const differee = session.saisie_differee === true;
+    const reporter = !differee && raw.reporter_impayes && this.peutReporterImpayes();
+    const dateFin = differee ? localVersIso(raw.date_fin) : null;
 
-    const manquants = this.contenantsNonComptes();
+    if (differee && dateFin === null) {
+      this.formError.set('Indiquez la fin de la période rattrapée.');
+
+      return;
+    }
+    if (reporter && raw.motif_report.trim() === '') {
+      this.formError.set('Expliquez pourquoi les notes non réglées sont reportées.');
+
+      return;
+    }
+
+    // Personne ne recompte le tiroir d'hier : en saisie différée, le comptage
+    // est facultatif.
+    const manquants = differee ? [] : this.contenantsNonComptes();
     if (manquants.length > 0 && !forcer) {
       this.formError.set(
         `Comptez chaque moyen de paiement avant de fermer : ${manquants
@@ -478,10 +686,10 @@ export class SessionsPage implements OnInit {
 
     this.sessionService
       .fermer(session.id, {
-        notes: this.fermerForm.getRawValue().notes,
-        ...(forcer
-          ? { forcer: true, motif_forcage: this.fermerForm.getRawValue().motif_forcage }
-          : {}),
+        notes: raw.notes,
+        ...(forcer && !differee ? { forcer: true, motif_forcage: raw.motif_forcage } : {}),
+        ...(dateFin !== null ? { date_fin: dateFin } : {}),
+        ...(reporter ? { reporter_impayes: true, motif_report: raw.motif_report.trim() } : {}),
         rapprochements: this.modes().map((mode) => ({
           mode_de_paiement_id: mode.id,
           montant_constate: constats[mode.id] ?? null,

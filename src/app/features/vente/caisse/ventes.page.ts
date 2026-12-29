@@ -101,6 +101,9 @@ export class VentesPage implements OnInit {
    */
   readonly selectedModeId = signal<number | null>(null);
 
+  /** Notes servies jamais soldées, toutes sessions du point de vente confondues. */
+  readonly impayes = signal(false);
+
   readonly ventes = signal<CommandeClient[]>([]);
   readonly pagination = signal<Pagination | null>(null);
   readonly loading = signal(true);
@@ -115,7 +118,10 @@ export class VentesPage implements OnInit {
    * compte de l'API.
    */
   readonly totalPage = computed(() =>
-    this.ventes().reduce((total, c) => total + Number(c.montant_du), 0),
+    this.ventes().reduce(
+      (total, c) => total + Number(this.impayes() ? c.reste_a_payer : c.montant_du),
+      0,
+    ),
   );
 
   readonly totalSession = computed(() => this.pagination()?.total ?? 0);
@@ -191,6 +197,15 @@ export class VentesPage implements OnInit {
     const id = Number(valeur);
     this.selectedSessionId.set(id);
     this.charger(id, 1);
+  }
+
+  onAffichageChange(valeur: string): void {
+    this.impayes.set(valeur === 'impayes');
+    this.selectedModeId.set(null);
+    const sessionId = this.selectedSessionId();
+    if (sessionId !== null) {
+      this.charger(sessionId, 1);
+    }
   }
 
   onModeChange(valeur: string): void {
@@ -270,8 +285,13 @@ export class VentesPage implements OnInit {
     this.error.set(null);
     this.commandeService
       .listPagine({
-        session_caisse_id: sessionId,
-        statut: ['encaissee'],
+        ...(this.impayes()
+          ? {
+              point_de_vente_id: this.caisses().find((c) => c.id === this.selectedCaisseId())
+                ?.point_de_vente_id,
+              statut: ['servie' as const],
+            }
+          : { session_caisse_id: sessionId, statut: ['encaissee' as const] }),
         avec_paiements: true,
         mode_de_paiement_id: this.selectedModeId() ?? undefined,
         per_page: PAR_PAGE,

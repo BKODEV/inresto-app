@@ -1,0 +1,215 @@
+<div class="page">
+  <div class="page-header">
+    <div>
+      @if (enService()) {
+        <a class="btn btn-secondary" routerLink="/vente/caisse/commandes">← Prise de commande</a>
+        <h1 class="page-title" style="margin-top: 8px">Vente rapide</h1>
+      } @else {
+        <a class="btn btn-secondary" routerLink="/vente/caisse/sessions">← Sessions</a>
+        <h1 class="page-title" style="margin-top: 8px">Saisie rapide</h1>
+      }
+      @if (session(); as s) {
+        <p class="page-subtitle">
+          @if (enService()) {
+            Session #{{ s.id }} — {{ s.caisse?.libelle }}. Le client règle à la commande : la note
+            part en cuisine et s'encaisse d'elle-même une fois servie.
+          } @else {
+            Saisie différée du {{ s.ouvert_le | date: 'short' }} — {{ s.caisse?.libelle }}. Chaque
+            note est enregistrée servie et encaissée, datée de ce jour.
+          }
+        </p>
+      }
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="loading-row">
+      <div class="spinner"></div>
+      <span>Chargement…</span>
+    </div>
+  } @else if (loadError()) {
+    <div class="alert-error">{{ loadError() }}</div>
+  } @else if (!sessionUtilisable()) {
+    <div class="alert-error">Cette session est fermée : on n'y saisit plus rien.</div>
+  } @else {
+    <div class="card" style="padding: var(--space-4); margin-bottom: var(--space-4)">
+      @if (formError()) {
+        <div class="alert-error" style="margin-bottom: 16px">{{ formError() }}</div>
+      }
+
+      <label class="field-label">
+        <span class="field-text">Table <span class="required">*</span></span>
+        <app-recherche-select
+          placeholder="Table : tapez pour chercher…"
+          videMessage="Aucune table ne correspond"
+          [options]="optionsTables()"
+          [(valeur)]="tableId"
+        />
+      </label>
+
+      <div class="field-label" style="margin-top: 16px">
+        <span class="field-text">Plats et boissons <span class="required">*</span></span>
+        <app-recherche-select
+          placeholder="Ajouter : tapez pour chercher…"
+          videMessage="Aucun produit de la carte ne correspond"
+          [options]="optionsProduits()"
+          [effacerApresChoix]="true"
+          (choisi)="ajouterProduit($event)"
+        />
+        <span class="field-hint">Les menus se saisissent depuis le plan de salle.</span>
+      </div>
+
+      @if (lignes().length > 0) {
+        <table class="table" style="margin-top: 12px">
+          <tbody>
+            @for (l of lignes(); track l.cp.id; let i = $index) {
+              <tr>
+                <td>{{ l.cp.produit?.libelle }}</td>
+                <td style="width: 90px">
+                  <input
+                    class="field-input"
+                    type="number"
+                    min="1"
+                    step="1"
+                    [value]="l.quantite"
+                    (change)="changerQuantite(i, $any($event.target).value)"
+                  />
+                </td>
+                <td class="td-mono">{{ +l.cp.prix_vente * l.quantite | montant }}</td>
+                <td class="td-actions">
+                  <button class="btn-icon" type="button" (click)="retirerLigne(i)">✕</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+
+      <div class="totaux" style="padding: 12px 0">
+        <div class="total-item">
+          <span class="total-label">Total</span>
+          <span class="total-value">{{ total() | montant }}</span>
+        </div>
+      </div>
+
+      <label class="field-label" style="margin-bottom: 12px">
+        <span class="field-text">
+          Appartement / chambre
+          @if (modeExigeAppartement()) {
+            <span class="required">*</span>
+          }
+        </span>
+        <input
+          class="field-input"
+          type="text"
+          maxlength="255"
+          placeholder="Ex. B12"
+          [value]="appartement()"
+          (input)="appartement.set($any($event.target).value)"
+        />
+      </label>
+
+      <span class="field-text">Règlement <span class="required">*</span></span>
+      @for (p of paiements(); track $index; let i = $index) {
+        <div
+          style="display: flex; gap: 8px; align-items: flex-end; margin-top: 8px; flex-wrap: wrap"
+        >
+          <select
+            class="field-select"
+            style="flex: 1 1 160px"
+            [value]="p.modeId"
+            (change)="modifierPaiement(i, 'modeId', $any($event.target).value)"
+          >
+            @for (m of modes(); track m.id) {
+              <option [value]="m.id" [selected]="m.id === +p.modeId">{{ m.libelle }}</option>
+            }
+          </select>
+          <input
+            class="field-input"
+            style="flex: 0 1 140px"
+            type="number"
+            min="0"
+            step="1"
+            [value]="p.montant"
+            [disabled]="paiements().length === 1"
+            (input)="modifierPaiement(i, 'montant', $any($event.target).value)"
+          />
+          @if (paiements().length > 1) {
+            <button class="btn-icon" type="button" (click)="retirerPaiement(i)">✕</button>
+          }
+        </div>
+      }
+      <button
+        class="btn btn-secondary"
+        type="button"
+        style="margin-top: 8px"
+        (click)="ajouterPaiement()"
+      >
+        + Ajouter un moyen de paiement
+      </button>
+
+      <div class="actions-row" style="margin-top: 16px">
+        <button
+          class="btn btn-primary"
+          type="button"
+          [disabled]="saving() || probleme() !== null"
+          [title]="probleme() ?? ''"
+          (click)="enregistrer()"
+        >
+          @if (saving()) {
+            <span class="spinner" style="width: 14px; height: 14px"></span>
+          }
+          {{ enService() ? 'Régler et envoyer en cuisine' : 'Enregistrer la note' }}
+        </button>
+        @if (probleme(); as message) {
+          <span class="field-hint">{{ message }}</span>
+        }
+      </div>
+    </div>
+
+    <div class="card" style="padding: var(--space-4)">
+      <div class="statut-badges" style="margin-bottom: 8px">
+        <span class="badge badge-success">{{ notesEncaissees().length }} note(s) encaissée(s)</span>
+        <span class="field-text">Total {{ totalEncaisse() | montant }}</span>
+        @if (notesATerminer().length > 0) {
+          <span class="badge badge-warning"
+            >{{ notesATerminer().length }}
+            {{ enService() ? 'en cours' : 'à terminer avant de fermer' }}</span
+          >
+        }
+      </div>
+      @if (notes().length === 0) {
+        <p class="field-hint">Aucune note saisie dans cette session pour l'instant.</p>
+      } @else {
+        <table class="table">
+          <tbody>
+            @for (n of notes(); track n.id) {
+              <tr>
+                <td>Note #{{ n.id }}</td>
+                <td>{{ libelleTable(n) }}</td>
+                <td>{{ n.appartement_nom ? 'Appt ' + n.appartement_nom : '' }}</td>
+                <td class="td-mono">{{ n.montant_total | montant }}</td>
+                <td>
+                  @if (n.statut === 'encaissee') {
+                    <span class="badge badge-success">Encaissée</span>
+                  } @else if (n.statut === 'annulee') {
+                    <span class="badge badge-neutral">Annulée</span>
+                  } @else {
+                    <span class="badge badge-warning">{{
+                      enService() ? 'En cours' : 'À terminer'
+                    }}</span>
+                  }
+                </td>
+                <td class="td-actions">
+                  <a class="btn btn-secondary" [routerLink]="['/vente/caisse/commandes', n.id]"
+                    >Voir</a
+                  >
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      }
+    </div>
+  }
+</div>

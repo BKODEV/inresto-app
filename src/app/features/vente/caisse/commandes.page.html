@@ -4,14 +4,23 @@
       <h1 class="page-title">Prise de commande</h1>
       <p class="page-subtitle">Commandes en cours par point de vente.</p>
     </div>
-    <button
-      class="btn btn-primary"
-      type="button"
-      (click)="openCreate()"
-      [disabled]="sessions().length === 0 || tablesDisponibles().length === 0"
-    >
-      + Nouvelle commande
-    </button>
+    <div style="display: flex; gap: 8px">
+      @if (peutVenteRapide() && sessionsDuJour().length > 0) {
+        <a
+          class="btn btn-secondary"
+          [routerLink]="['/vente/caisse/vente-rapide', sessionsDuJour()[0].id]"
+          >Vente rapide</a
+        >
+      }
+      <button
+        class="btn btn-primary"
+        type="button"
+        (click)="openCreate()"
+        [disabled]="!peutCreer()"
+      >
+        + Nouvelle commande
+      </button>
+    </div>
   </div>
 
   @if (loading()) {
@@ -67,7 +76,7 @@
       </button>
     </div>
 
-    @if (sessions().length === 0) {
+    @if (sessionsDuJour().length === 0) {
       <div class="alert-error" style="margin-bottom: 16px">
         Aucune session de caisse ouverte sur ce point de vente : ouvrez-en une dans l'onglet «
         Sessions ».
@@ -129,7 +138,7 @@
             type="button"
             class="salle-table"
             [class]="entree.commande ? 'salle-table--' + entree.commande.statut : ''"
-            [disabled]="entree.commande === null && sessions().length === 0"
+            [disabled]="entree.commande === null && sessionsDuJour().length === 0"
             (click)="ouvrirTable(entree)"
           >
             <span class="salle-num">{{ entree.table.numero }}</span>
@@ -186,7 +195,7 @@
         <select class="field-select" formControlName="session_caisse_id">
           <option [value]="0" disabled>Sélectionner…</option>
           @for (s of sessions(); track s.id) {
-            <option [value]="s.id">{{ s.caisse?.libelle }} (#{{ s.id }})</option>
+            <option [value]="s.id">{{ libelleSession(s) }}</option>
           }
         </select>
       </label>

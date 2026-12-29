@@ -29,6 +29,7 @@ const TYPES: TypeOption[] = [
   { value: 'encaissement', label: 'Clôtures de note' },
   { value: 'versement', label: 'Versements' },
   { value: 'impression', label: 'Impressions' },
+  { value: 'correction', label: 'Corrections de vente' },
 ];
 
 /**
@@ -82,6 +83,7 @@ export class JournalPage implements OnInit {
     encaissement: 'Clôture',
     versement: 'Versement',
     impression: 'Impression',
+    correction: 'Correction de vente',
   };
 
   readonly aDesFiltres = computed(

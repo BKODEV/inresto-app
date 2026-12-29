@@ -9,11 +9,14 @@ import {
   AnnulerCommandePayload,
   AnnulerLignePayload,
   CommandeClient,
+  CorrectionVente,
+  CorrigerVentePayload,
   CreateCommandePayload,
   LigneAEnvoyer,
   LigneCommandeClient,
   Paiement,
   Remise,
+  ResultatCorrection,
   ServicePass,
   StatutCommandeClient,
   TourKds,
@@ -176,6 +179,37 @@ export class CommandeClientService {
   ajouterPaiement(id: number, payload: StorePaiementPayload): Observable<Paiement> {
     return this.http
       .post<ApiResponse<Paiement>>(`${this.base}/${id}/paiements`, payload)
+      .pipe(map((r) => r.data));
+  }
+
+  /** La vente avec ses paiements, et ses corrections passées. */
+  corrections(
+    id: number,
+  ): Observable<{ commande: CommandeClient; corrections: CorrectionVente[] }> {
+    return this.http
+      .get<ApiResponse<{ commande: CommandeClient; corrections: CorrectionVente[] }>>(
+        `${this.base}/${id}/corrections`,
+      )
+      .pipe(map((r) => r.data));
+  }
+
+  corriger(id: number, payload: CorrigerVentePayload): Observable<ResultatCorrection> {
+    return this.http
+      .post<ApiResponse<ResultatCorrection>>(`${this.base}/${id}/corriger`, payload)
+      .pipe(map((r) => r.data));
+  }
+
+  /** Annule une vente passée, même encaissée : stock rendu, argent retiré de la caisse. */
+  annulerVente(id: number, motif: string): Observable<ResultatCorrection> {
+    return this.http
+      .post<ApiResponse<ResultatCorrection>>(`${this.base}/${id}/annuler-vente`, { motif })
+      .pipe(map((r) => r.data));
+  }
+
+  /** Encaisse un impayé d'une session fermée dans la caisse ouverte du jour. */
+  reglerImpaye(id: number, payload: StorePaiementPayload): Observable<CommandeClient> {
+    return this.http
+      .post<ApiResponse<CommandeClient>>(`${this.base}/${id}/regler-impaye`, payload)
       .pipe(map((r) => r.data));
   }
 

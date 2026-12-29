@@ -20,6 +20,19 @@
           Verser
         </button>
       }
+      @if (peutSaisieDifferee()) {
+        <!-- Rattrapage d'une journée non saisie : à côté de la session du
+             jour, une seule à la fois par caisse. -->
+        <button
+          class="btn btn-secondary"
+          type="button"
+          (click)="openDifferee()"
+          [disabled]="selectedCaisseId() === null || differeeOuverte() !== null"
+          title="Saisir après coup les ventes d'une journée passée"
+        >
+          Saisie différée
+        </button>
+      }
       <button
         class="btn btn-primary"
         type="button"
@@ -70,6 +83,36 @@
       </label>
     </div>
 
+    @if (differeeOuverte(); as differee) {
+      <div class="card" style="padding: var(--space-4); margin-bottom: var(--space-4)">
+        <div class="statut-badges" style="margin-bottom: 12px">
+          <span class="badge badge-warning">Saisie différée en cours</span>
+          <span class="field-text"
+            >Ventes datées du {{ differee.ouvert_le | date: 'short' }} — à saisir depuis le plan de
+            salle, en choisissant cette session.</span
+          >
+        </div>
+        <div class="actions-row">
+          @if (peutSaisieDifferee()) {
+            <a
+              class="btn btn-secondary"
+              [routerLink]="['/vente/caisse/saisie-differee', differee.id]"
+            >
+              Saisie rapide
+            </a>
+            @if (peutSupprimer()) {
+              <button class="btn btn-danger" type="button" (click)="supprimer(differee)">
+                Supprimer
+              </button>
+            }
+            <button class="btn btn-primary" type="button" (click)="openFermer(differee)">
+              Fermer la saisie différée
+            </button>
+          }
+        </div>
+      </div>
+    }
+
     @if (sessionOuverte(); as open) {
       <div class="card" style="padding: var(--space-4); margin-bottom: var(--space-4)">
         <div class="statut-badges" style="margin-bottom: 12px">
@@ -90,6 +133,11 @@
           @if (peutLirePosition()) {
             <button class="btn btn-secondary" type="button" (click)="openPosition(open)">
               Voir la position
+            </button>
+          }
+          @if (peutSupprimer()) {
+            <button class="btn btn-danger" type="button" (click)="supprimer(open)">
+              Supprimer
             </button>
           }
           <button class="btn btn-primary" type="button" (click)="openFermer(open)">
@@ -183,6 +231,11 @@
                   }
                 </td>
                 <td>
+                  @if (s.saisie_differee) {
+                    <span class="badge badge-warning" title="Rattrapage saisi après coup"
+                      >Différée</span
+                    >
+                  }
                   @if (s.statut === 'ouverte') {
                     <span class="badge badge-success">Ouverte</span>
                   } @else if (s.motif_forcage) {
@@ -326,6 +379,63 @@
   </div>
 }
 
+@if (drawerMode() === 'differee') {
+  <div class="drawer-overlay" (click)="closeDrawer()"></div>
+  <div class="drawer" role="dialog" aria-modal="true">
+    <div class="drawer-header">
+      <h2 class="drawer-title">Saisie différée</h2>
+      <button class="btn-icon" type="button" (click)="closeDrawer()">✕</button>
+    </div>
+    <form class="drawer-body" [formGroup]="differeeForm" (ngSubmit)="ouvrirDifferee()" novalidate>
+      @if (formError()) {
+        <div class="alert-error" style="margin-bottom: 16px">{{ formError() }}</div>
+      }
+      <p class="field-hint" style="margin-bottom: 12px">
+        Pour rattraper les ventes d'une journée qui n'a pas été saisie. Tout ce que vous y saisirez
+        sera daté du début choisi, sans passer en cuisine ni occuper de table. Aucune autre session
+        de cette caisse ne doit couvrir cette période.
+      </p>
+      <label class="field-label">
+        <span class="field-text">Début de la période <span class="required">*</span></span>
+        <input class="field-input" type="datetime-local" formControlName="ouvert_le" />
+      </label>
+      <label class="field-label" style="margin-top: 16px">
+        <span class="field-text">Fonds de caisse initial</span>
+        <input
+          class="field-input"
+          type="number"
+          min="0"
+          step="0.01"
+          formControlName="fonds_initial"
+        />
+      </label>
+      <label class="field-label" style="margin-top: 16px">
+        <span class="field-text">Notes</span>
+        <textarea
+          class="field-textarea"
+          formControlName="notes"
+          rows="2"
+          placeholder="Ex : rattrapage du service du soir, cahier de caisse"
+        ></textarea>
+      </label>
+    </form>
+    <div class="drawer-footer">
+      <button class="btn btn-secondary" type="button" (click)="closeDrawer()">Annuler</button>
+      <button
+        class="btn btn-primary"
+        type="button"
+        [disabled]="saving()"
+        (click)="ouvrirDifferee()"
+      >
+        @if (saving()) {
+          <span class="spinner" style="width: 14px; height: 14px"></span>
+        }
+        Ouvrir la saisie différée
+      </button>
+    </div>
+  </div>
+}
+
 @if (drawerMode() === 'verser') {
   <div class="drawer-overlay" (click)="closeDrawer()"></div>
   <div class="drawer" role="dialog" aria-modal="true" aria-label="Verser">
@@ -409,7 +519,9 @@
   <div class="drawer-overlay" (click)="closeDrawer()"></div>
   <div class="drawer" role="dialog" aria-modal="true">
     <div class="drawer-header">
-      <h2 class="drawer-title">Fermer la session</h2>
+      <h2 class="drawer-title">
+        {{ fermetureDifferee() ? 'Fermer la saisie différée' : 'Fermer la session' }}
+      </h2>
       <button class="btn-icon" type="button" (click)="closeDrawer()">✕</button>
     </div>
     <form class="drawer-body" [formGroup]="fermerForm" (ngSubmit)="fermer()" novalidate>
@@ -422,16 +534,46 @@
 
            Aucun montant attendu n'est affiché ici, volontairement : le souffler
            inviterait à le recopier au lieu de compter, et le rapprochement ne
-           vaudrait plus rien. Le verdict s'affiche après la fermeture. -->
-      <p class="field-hint" style="margin-bottom: 12px">
-        Comptez chaque moyen de paiement et reportez ce que vous trouvez : les espèces du tiroir, le
-        total du terminal. Zéro est une réponse valide.
-      </p>
+           vaudrait plus rien. Le verdict s'affiche après la fermeture.
+           Exception : qui corrige (permission dédiée, ou saisie différée) voit
+           le théorique, et la fermeture en garde la trace. -->
+      @if (fermetureDifferee()) {
+        <label class="field-label" style="margin-bottom: 16px">
+          <span class="field-text"
+            >Fin de la période rattrapée <span class="required">*</span></span
+          >
+          <input class="field-input" type="datetime-local" formControlName="date_fin" />
+        </label>
+        <p class="field-hint" style="margin-bottom: 12px">
+          Comptage facultatif : reportez, si vous l'avez, ce que la feuille de caisse indique.
+          Laissé vide, le moyen de paiement reste « non rapproché ».
+        </p>
+      } @else {
+        <p class="field-hint" style="margin-bottom: 12px">
+          Comptez chaque moyen de paiement et reportez ce que vous trouvez : les espèces du tiroir,
+          le total du terminal. Zéro est une réponse valide.
+        </p>
+      }
+
+      @if (theoriqueFermeture()) {
+        <div
+          class="field-hint"
+          style="display: flex; align-items: center; justify-content: space-between; gap: 8px"
+        >
+          <span>Théorique visible : cette fermeture sera tracée comme une correction.</span>
+          <button class="btn btn-secondary" type="button" (click)="reprendreTheorique()">
+            Reprendre le théorique
+          </button>
+        </div>
+      }
 
       @for (mode of modes(); track mode.id) {
         <label class="field-label" style="margin-top: 12px">
           <span class="field-text">
-            {{ mode.libelle }} <span class="required">*</span>
+            {{ mode.libelle }}
+            @if (!fermetureDifferee()) {
+              <span class="required">*</span>
+            }
             @if (!mode.compte_en_caisse) {
               <span class="mode-note">hors tiroir</span>
             }
@@ -445,6 +587,15 @@
             [value]="constats()[mode.id] ?? ''"
             (input)="onConstat(mode.id, $any($event.target).value)"
           />
+          @if (theoriqueFermeture(); as t) {
+            <span class="field-hint">
+              Théorique : {{ t[mode.id] ?? 0 | montant }}
+              @let e = ecartFermeture(mode.id);
+              @if (e !== null) {
+                · Écart : {{ e | montant }}
+              }
+            </span>
+          }
         </label>
       } @empty {
         <div class="alert-error">Aucun mode de paiement actif : rien à rapprocher.</div>
@@ -461,7 +612,37 @@
 
       <!-- La porte de sortie, et elle est étroite : un terminal en panne ne doit
            pas immobiliser la caisse, mais passer outre le contrôle se signe. -->
-      @if (peutForcer() && contenantsNonComptes().length > 0) {
+      <!-- Un résident qui paiera demain : ses notes passent sur la session
+           suivante au lieu de bloquer la fermeture. Signé, avec un motif. -->
+      @if (peutReporterImpayes() && !fermetureDifferee()) {
+        <label
+          class="field-check"
+          style="margin-top: 20px; display: flex; align-items: flex-start; gap: 8px"
+        >
+          <input type="checkbox" formControlName="reporter_impayes" style="margin-top: 3px" />
+          <span>
+            <span class="field-text">Reporter les notes servies non réglées</span>
+            <span class="field-hint">
+              Elles passeront sur la prochaine session de la caisse, où elles seront encaissées.
+              Elles figureront au rapport de fermeture.
+            </span>
+          </span>
+        </label>
+
+        @if (fermerForm.controls.reporter_impayes.value) {
+          <label class="field-label" style="margin-top: 12px">
+            <span class="field-text">Motif du report <span class="required">*</span></span>
+            <textarea
+              class="field-textarea"
+              formControlName="motif_report"
+              rows="2"
+              placeholder="Ex : résident appt B12, paiera demain matin"
+            ></textarea>
+          </label>
+        }
+      }
+
+      @if (peutForcer() && !fermetureDifferee() && contenantsNonComptes().length > 0) {
         <label
           class="field-check"
           style="margin-top: 20px; display: flex; align-items: flex-start; gap: 8px"
@@ -497,7 +678,10 @@
         class="btn btn-primary"
         type="button"
         [disabled]="
-          saving() || (contenantsNonComptes().length > 0 && !fermerForm.controls.forcer.value)
+          saving() ||
+          (!fermetureDifferee() &&
+            contenantsNonComptes().length > 0 &&
+            !fermerForm.controls.forcer.value)
         "
         (click)="fermer()"
       >

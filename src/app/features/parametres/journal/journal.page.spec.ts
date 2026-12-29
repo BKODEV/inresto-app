@@ -51,7 +51,7 @@ describe('JournalPage — ce que l’écran sait demander et dire', () => {
    * type n'existait pas côté écran : leur badge s'affichait vide, et on ne
    * pouvait pas isoler les sorties de tiroir.
    */
-  it('connaît les six sources de l’API, versements compris', () => {
+  it('connaît les sept sources de l’API, versements compris', () => {
     const { page } = creer();
 
     expect(page.types.map((t) => t.value)).toEqual([
@@ -61,6 +61,7 @@ describe('JournalPage — ce que l’écran sait demander et dire', () => {
       'encaissement',
       'versement',
       'impression',
+      'correction',
     ]);
     expect(page.typeLabel.versement).toBe('Versement');
   });

@@ -9,7 +9,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Router, RouterLink } from '@angular/router';
@@ -95,9 +95,53 @@ export class CommandesVentePage implements OnInit {
   readonly saving = signal(false);
   readonly formError = signal<string | null>(null);
 
-  readonly tablesDisponibles = computed(() =>
-    this.tables().filter((t) => t.statut === 'libre' || t.statut === 'reservee'),
+  readonly peutSaisieDifferee = computed(() =>
+    this.auth.hasPermission('session_caisse.saisie_differee'),
   );
+
+  /**
+   * Une table libre pour le service du jour, ou une saisie différée ouverte
+   * (qui peut viser n'importe quelle table).
+   */
+  readonly peutCreer = computed(
+    () =>
+      (this.sessionsDuJour().length > 0 &&
+        this.tables().some((t) => t.statut === 'libre' || t.statut === 'reservee')) ||
+      (this.sessionsDifferees().size > 0 && this.tables().length > 0),
+  );
+
+  /** Sessions ordinaires : celles du service en cours, seules offertes au plan de salle. */
+  /** Vente au comptoir réglée à la commande : prendre la commande ET encaisser. */
+  readonly peutVenteRapide = computed(
+    () =>
+      this.auth.hasPermission('commande_client.create') &&
+      this.auth.hasPermission('paiement.create'),
+  );
+
+  readonly sessionsDuJour = computed(() => this.sessions().filter((s) => !s.saisie_differee));
+
+  /** Notes d'une saisie différée : un repas passé, hors plan de salle. */
+  private readonly sessionsDifferees = computed(
+    () =>
+      new Set(
+        this.sessions()
+          .filter((s) => s.saisie_differee)
+          .map((s) => s.id),
+      ),
+  );
+
+  /**
+   * Une note de saisie différée rattrape un repas passé : elle peut viser une
+   * table occupée aujourd'hui, sans l'occuper. Sinon, seules les tables libres.
+   */
+  readonly tablesDisponibles = computed(() => {
+    const sessionId = Number(this.sessionChoisie() ?? 0);
+    if (this.sessionsDifferees().has(sessionId)) {
+      return this.tables();
+    }
+
+    return this.tables().filter((t) => t.statut === 'libre' || t.statut === 'reservee');
+  });
 
   /**
    * Plan de salle : chaque table du point de vente avec la commande active qui
@@ -109,8 +153,11 @@ export class CommandesVentePage implements OnInit {
    */
   readonly plan = computed(() => {
     const parTable = new Map<number, CommandeClient>();
+    const differees = this.sessionsDifferees();
     for (const commande of this.commandes()) {
-      parTable.set(commande.table_id, commande);
+      if (!differees.has(commande.session_caisse_id)) {
+        parTable.set(commande.table_id, commande);
+      }
     }
 
     const mien = this.mesTablesSeulement() ? this.auth.user()?.id : null;
@@ -182,6 +229,22 @@ export class CommandesVentePage implements OnInit {
     session_caisse_id: [0, [Validators.required, Validators.min(1)]],
   });
 
+  private readonly sessionChoisie = toSignal(this.form.controls.session_caisse_id.valueChanges, {
+    initialValue: 0,
+  });
+
+  libelleSession(s: SessionCaisse): string {
+    const base = `${s.caisse?.libelle ?? 'Caisse'} (#${s.id})`;
+    if (!s.saisie_differee) {
+      return base;
+    }
+
+    return `${base} — saisie différée du ${new Date(s.ouvert_le).toLocaleString('fr-FR', {
+      dateStyle: 'short',
+      timeStyle: 'short',
+    })}`;
+  }
+
   constructor() {
     // La salle bouge pendant qu'on regarde l'écran : commandes ouvertes par un
     // collègue, tables libérées. En pause tiroir ouvert, pour ne pas recharger
@@ -252,8 +315,19 @@ export class CommandesVentePage implements OnInit {
         next: ({ commandes, tables, sessions }) => {
           this.commandes.set(commandes);
           this.tables.set(tables);
+          // La session du jour d'abord : c'est elle que le plan de salle
+          // propose. Une saisie différée n'est offerte qu'aux habilités.
           this.sessions.set(
-            sessions.filter((s) => s.statut === 'ouverte' && s.caisse?.point_de_vente_id === id),
+            sessions
+              .filter(
+                (s) =>
+                  s.statut === 'ouverte' &&
+                  s.caisse?.point_de_vente_id === id &&
+                  (!s.saisie_differee || this.peutSaisieDifferee()),
+              )
+              .sort(
+                (a, b) => Number(a.saisie_differee ?? false) - Number(b.saisie_differee ?? false),
+              ),
           );
           this.loadingData.set(false);
         },
@@ -297,7 +371,8 @@ export class CommandesVentePage implements OnInit {
       return;
     }
 
-    const sessions = this.sessions();
+    // Le plan de salle sert le service en cours : jamais une saisie différée.
+    const sessions = this.sessionsDuJour();
     if (sessions.length === 0) {
       return;
     }

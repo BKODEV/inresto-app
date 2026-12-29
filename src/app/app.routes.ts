@@ -327,6 +327,25 @@ export const routes: Routes = [
                 title: 'Bons cuisine',
               },
               {
+                // Rattrapage d'une journée : une note complète par envoi.
+                path: 'saisie-differee/:id',
+                loadComponent: () =>
+                  import('./features/vente/caisse/saisie-differee.page').then(
+                    (m) => m.SaisieDiffereePage,
+                  ),
+                title: 'Saisie rapide',
+              },
+              {
+                // Vente en plein service, réglée à la commande : même écran,
+                // mais la note part en cuisine et s'encaisse une fois servie.
+                path: 'vente-rapide/:id',
+                loadComponent: () =>
+                  import('./features/vente/caisse/saisie-differee.page').then(
+                    (m) => m.SaisieDiffereePage,
+                  ),
+                title: 'Vente rapide',
+              },
+              {
                 path: 'ventes',
                 loadComponent: () =>
                   import('./features/vente/caisse/ventes.page').then((m) => m.VentesPage),

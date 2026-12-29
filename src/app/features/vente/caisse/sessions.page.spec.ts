@@ -2,13 +2,14 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 
-import { SessionsPage } from './sessions.page';
+import { SessionsPage, isoVersLocal, localVersIso } from './sessions.page';
 import { EcartSens } from '../../../core/api/session-caisse/session-caisse.model';
 import { SessionCaisseService } from '../../../core/api/session-caisse/session-caisse.service';
 import { CaisseService } from '../../../core/api/caisse/caisse.service';
 import { PdfService } from '../../../core/api/pdf/pdf.service';
 import { VersementService } from '../../../core/api/versement/versement.service';
 import { AuthService } from '../../../core/auth/auth.service';
+import { AlerteService } from '../../../core/alertes/alerte.service';
 import { ModeDePaiementService } from '../../../core/api/mode-de-paiement/mode-de-paiement.service';
 import { SelectedSiteService } from '../../../core/site/selected-site.service';
 
@@ -25,6 +26,10 @@ describe('SessionsPage — lecture de l’écart de caisse', () => {
       peutForcer?: boolean;
       peutLirePosition?: boolean;
       position?: unknown;
+      ouvrirDifferee?: unknown;
+      supprimer?: unknown;
+      confirme?: boolean;
+      permissions?: string[];
     } = {},
   ) {
     const rapportFermeture = vi.fn().mockReturnValue(of(new Blob()));
@@ -35,9 +40,23 @@ describe('SessionsPage — lecture de l’écart de caisse', () => {
       providers: [
         {
           provide: SessionCaisseService,
-          useValue: { list: () => of([]), fermer: options.fermer ?? vi.fn(), position },
+          useValue: {
+            list: () => of([]),
+            fermer: options.fermer ?? vi.fn(),
+            ouvrirDifferee: options.ouvrirDifferee ?? vi.fn(),
+            supprimer: options.supprimer ?? vi.fn(),
+            position,
+          },
         },
         { provide: PdfService, useValue: { rapportFermeture } },
+        {
+          provide: AlerteService,
+          useValue: {
+            confirmer: vi.fn().mockResolvedValue(options.confirme !== false),
+            succes: vi.fn(),
+            erreur: vi.fn(),
+          },
+        },
         {
           provide: ModeDePaiementService,
           useValue: {
@@ -57,6 +76,17 @@ describe('SessionsPage — lecture de l’écart de caisse', () => {
           provide: AuthService,
           useValue: {
             hasPermission: (p: string) => {
+              if (options.permissions?.includes(p)) {
+                return true;
+              }
+              if (
+                p === 'session_caisse.saisie_differee' ||
+                p === 'session_caisse.reporter_impayes' ||
+                p === 'session_caisse.supprimer' ||
+                p === 'session_caisse.voir_theorique_fermeture'
+              ) {
+                return false;
+              }
               if (p === 'session_caisse.forcer_fermeture') {
                 return options.peutForcer === true;
               }
@@ -220,6 +250,158 @@ describe('SessionsPage — lecture de l’écart de caisse', () => {
     page.onConstat(9, '');
 
     expect(page.contenantsNonComptes().map((m) => m.libelle)).toEqual(['Carte']);
+  });
+
+  // ───────────────────────── saisie différée ─────────────────────────
+
+  it('convertit l’heure locale du formulaire en ISO, et retour', () => {
+    const date = new Date(2026, 11, 16, 12, 0);
+
+    expect(isoVersLocal(date)).toBe('2026-12-16T12:00');
+    expect(localVersIso('2026-12-16T12:00')).toBe(date.toISOString());
+    expect(localVersIso('')).toBeNull();
+  });
+
+  it('ouvre une saisie différée à la date choisie', () => {
+    const ouvrirDifferee = vi
+      .fn()
+      .mockReturnValue(of({ id: 7, statut: 'ouverte', saisie_differee: true }));
+    const { page } = creer({ ouvrirDifferee, permissions: ['session_caisse.saisie_differee'] });
+    page.selectedCaisseId.set(3);
+
+    page.openDifferee();
+    page.differeeForm.patchValue({ ouvert_le: '2026-12-15T08:00', fonds_initial: 0 });
+    page.ouvrirDifferee();
+
+    expect(ouvrirDifferee).toHaveBeenCalledWith({
+      caisse_id: 3,
+      ouvert_le: new Date(2026, 11, 15, 8, 0).toISOString(),
+      fonds_initial: 0,
+      notes: null,
+    });
+    expect(page.differeeOuverte()?.id).toBe(7);
+    expect(page.sessionOuverte()).toBeNull();
+  });
+
+  it('ferme une saisie différée à la date de fin, sans exiger le comptage', () => {
+    const fermer = vi.fn().mockReturnValue(of({ id: 7, statut: 'fermee' }));
+    const { page } = creer({ fermer, permissions: ['session_caisse.saisie_differee'] });
+    page.ngOnInit();
+
+    page.openFermer({ id: 7, saisie_differee: true } as never);
+    page.fermer();
+    expect(fermer).not.toHaveBeenCalled();
+    expect(page.formError()).toContain('fin de la période');
+
+    page.fermerForm.patchValue({ date_fin: '2026-12-15T23:00' });
+    page.fermer();
+
+    expect(fermer).toHaveBeenCalledWith(7, {
+      notes: '',
+      date_fin: new Date(2026, 11, 15, 23, 0).toISOString(),
+      rapprochements: [
+        { mode_de_paiement_id: 5, montant_constate: null },
+        { mode_de_paiement_id: 9, montant_constate: null },
+      ],
+    });
+  });
+
+  // ───────────────────────── théorique visible (corrections) ─────────────────────────
+
+  it("ferme à l'aveugle sans la permission de correction : aucun théorique chargé", () => {
+    const { page, position } = creer();
+    page.ngOnInit();
+
+    page.openFermer({ id: 4 } as never);
+
+    expect(position).not.toHaveBeenCalled();
+    expect(page.theoriqueFermeture()).toBeNull();
+  });
+
+  it('montre le théorique à qui corrige et sait le reprendre dans les champs', () => {
+    const { page, position } = creer({ permissions: ['session_caisse.voir_theorique_fermeture'] });
+    page.ngOnInit();
+
+    page.openFermer({ id: 4 } as never);
+
+    expect(position).toHaveBeenCalledWith(4);
+    expect(page.theoriqueFermeture()).toEqual({ 5: 170000, 9: 300000 });
+
+    page.reprendreTheorique();
+    expect(page.constats()).toEqual({ 5: 170000, 9: 300000 });
+
+    page.onConstat(5, '165000');
+    expect(page.ecartFermeture(5)).toBe(-5000);
+  });
+
+  it('montre toujours le théorique en fermant une saisie différée', () => {
+    const { page, position } = creer();
+    page.ngOnInit();
+
+    page.openFermer({ id: 33, saisie_differee: true } as never);
+
+    expect(position).toHaveBeenCalledWith(33);
+  });
+
+  // ───────────────────────── suppression ─────────────────────────
+
+  it('supprime une session ouverte par erreur après confirmation', async () => {
+    const supprimer = vi.fn().mockReturnValue(of(undefined));
+    const { page } = creer({ supprimer, permissions: ['session_caisse.supprimer'] });
+    page.sessions.set([{ id: 32, statut: 'ouverte' }] as never);
+
+    expect(page.peutSupprimer()).toBe(true);
+    await page.supprimer({ id: 32 } as never);
+
+    expect(supprimer).toHaveBeenCalledWith(32);
+    expect(page.sessions()).toEqual([]);
+  });
+
+  it('ne supprime rien si la confirmation est refusée', async () => {
+    const supprimer = vi.fn().mockReturnValue(of(undefined));
+    const { page } = creer({ supprimer, confirme: false });
+
+    expect(page.peutSupprimer()).toBe(false);
+    await page.supprimer({ id: 32 } as never);
+
+    expect(supprimer).not.toHaveBeenCalled();
+  });
+
+  // ───────────────────────── report des impayés ─────────────────────────
+
+  it('reporte les notes non réglées avec leur motif, sous la permission dédiée', () => {
+    const fermer = vi.fn().mockReturnValue(of({ id: 4, statut: 'fermee' }));
+    const { page } = creer({ fermer, permissions: ['session_caisse.reporter_impayes'] });
+    page.ngOnInit();
+
+    page.openFermer({ id: 4 } as never);
+    page.onConstat(5, '0');
+    page.onConstat(9, '0');
+    page.fermerForm.patchValue({ reporter_impayes: true, motif_report: '' });
+    page.fermer();
+    expect(fermer).not.toHaveBeenCalled();
+
+    page.fermerForm.patchValue({ motif_report: ' Résident B12 ' });
+    page.fermer();
+
+    expect(fermer).toHaveBeenCalledWith(
+      4,
+      expect.objectContaining({ reporter_impayes: true, motif_report: 'Résident B12' }),
+    );
+  });
+
+  it('n’envoie aucun report sans la permission', () => {
+    const fermer = vi.fn().mockReturnValue(of({ id: 4, statut: 'fermee' }));
+    const { page } = creer({ fermer });
+    page.ngOnInit();
+
+    page.openFermer({ id: 4 } as never);
+    page.onConstat(5, '0');
+    page.onConstat(9, '0');
+    page.fermerForm.patchValue({ reporter_impayes: true, motif_report: 'x' });
+    page.fermer();
+
+    expect(fermer.mock.calls[0][1]).not.toHaveProperty('reporter_impayes');
   });
 
   // ───────────────────────── position du tiroir ─────────────────────────

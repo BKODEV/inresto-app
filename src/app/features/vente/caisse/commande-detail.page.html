@@ -143,7 +143,10 @@
                   @if (envoiEnCours()) {
                     <span class="spinner" style="width: 14px; height: 14px"></span>
                   }
-                  Envoyer en cuisine ({{ panierNbArticles() }})
+                  <!-- Saisie différée : le repas a déjà été mangé, valider
+                       les plats les sert d'un même geste. -->
+                  {{ enSaisieDifferee() ? 'Valider les plats' : 'Envoyer en cuisine' }}
+                  ({{ panierNbArticles() }})
                 </button>
               </div>
             </div>
@@ -379,7 +382,7 @@
                    ni `remise.create`, ni `paiement.create`, ni
                    `commande_client.encaisser` : il porte l'argent au comptoir,
                    c'est le caissier qui saisit. -->
-              @if (peutAppliquerRemise()) {
+              @if (peutAppliquerRemise() && !impayeSessionFermee()) {
                 <button
                   class="btn btn-secondary"
                   type="button"
@@ -396,10 +399,10 @@
                   [disabled]="busy()"
                   (click)="openPaiement()"
                 >
-                  Paiement
+                  {{ impayeSessionFermee() ? "Régler l'impayé" : 'Paiement' }}
                 </button>
               }
-              @if (peutEncaisser()) {
+              @if (peutEncaisser() && !impayeSessionFermee()) {
                 <button
                   class="btn btn-primary"
                   type="button"
@@ -410,7 +413,48 @@
                 </button>
               }
             }
+            @if (peutCorriger()) {
+              <button
+                class="btn btn-secondary"
+                type="button"
+                [disabled]="busy()"
+                (click)="correctionOuverte.set(true)"
+              >
+                Corriger la vente
+              </button>
+              <button
+                class="btn btn-danger"
+                type="button"
+                [disabled]="busy()"
+                (click)="annulerVente()"
+              >
+                Annuler la vente
+              </button>
+            }
           </div>
+          @if (impayeSessionFermee()) {
+            <p class="field-hint">
+              Impayé d'une session fermée : la vente reste à son jour, le règlement entrera dans la
+              caisse ouverte aujourd'hui.
+            </p>
+          }
+          @if (corrections().length > 0) {
+            <hr class="sep" />
+            <span class="field-text">Corrections</span>
+            <div class="sub-list">
+              @for (corr of corrections(); track corr.id) {
+                <div class="sub-row">
+                  <span>
+                    {{ corr.created_at | date: 'short' }} — {{ corr.auteur }} : {{ corr.motif }}
+                  </span>
+                  <span>
+                    {{ corr.avant.montant_total | montant }} →
+                    {{ corr.apres?.montant_total | montant }}
+                  </span>
+                </div>
+              }
+            </div>
+          }
         </div>
       </div>
     </div>
@@ -418,6 +462,15 @@
     <div class="empty-state"><span class="empty-title">Commande introuvable</span></div>
   }
 </div>
+
+@if (correctionOuverte()) {
+  <app-corriger-vente
+    [commandeId]="commandeId"
+    [produitsCarte]="produitsCarte()"
+    (ferme)="correctionOuverte.set(false)"
+    (corrigee)="apresCorrection()"
+  />
+}
 
 <!-- Drawer paiement -->
 @if (drawerMode() === 'paiement') {
@@ -452,21 +505,29 @@
           }
         </div>
       </div>
-      @if (modeExigeAppartement()) {
-        <label class="field-label" style="margin-top: 16px">
-          <span class="field-text">Appartement du client <span class="required">*</span></span>
-          <input
-            class="field-input"
-            type="text"
-            maxlength="255"
-            placeholder="Ex. B12"
-            formControlName="appartement"
-          />
-          <span class="field-hint">
-            Imprimé sur l'addition et le reçu, avec une ligne pour la signature du client.
-          </span>
-        </label>
-      }
+      <!-- Noté quel que soit le mode, exigé si le séjour porte le repas. -->
+      <label class="field-label" style="margin-top: 16px">
+        <span class="field-text">
+          Appartement / chambre
+          @if (modeExigeAppartement()) {
+            <span class="required">*</span>
+          }
+        </span>
+        <input
+          class="field-input"
+          type="text"
+          maxlength="255"
+          placeholder="Ex. B12"
+          formControlName="appartement"
+        />
+        <span class="field-hint">
+          @if (modeExigeAppartement()) {
+            Obligatoire : la réception doit savoir quel séjour est concerné.
+          } @else {
+            Facultatif si le client paie au comptoir.
+          }
+        </span>
+      </label>
       <label class="field-label" style="margin-top: 16px">
         <span class="field-text">Montant <span class="required">*</span></span>
         <input class="field-input" type="number" min="0.01" step="0.01" formControlName="montant" />

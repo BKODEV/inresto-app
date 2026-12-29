@@ -10,6 +10,7 @@ import {
 import type { WritableSignal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
@@ -17,6 +18,7 @@ import { Observable } from 'rxjs';
 import { CommandeClientService } from '../../../core/api/commande-client/commande-client.service';
 import {
   CommandeClient,
+  CorrectionVente,
   LigneAEnvoyer,
   LigneCommandeClient,
   SortAnnulation,
@@ -58,6 +60,7 @@ import {
 import { PdfService, ouvrirPdfDansOnglet } from '../../../core/api/pdf/pdf.service';
 import { apiErrorMessage } from '../../../core/api/api-error.util';
 import { AuthService } from '../../../core/auth/auth.service';
+import { CorrigerVenteComponent } from './corriger-vente.component';
 import { MontantPipe } from '../../../shared/format/nombre.pipes';
 import { AlerteService } from '../../../core/alertes/alerte.service';
 
@@ -66,7 +69,7 @@ type DrawerMode = 'paiement' | 'remise' | 'annuler-ligne' | null;
 @Component({
   selector: 'app-commande-vente-detail-page',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, MontantPipe],
+  imports: [ReactiveFormsModule, RouterLink, MontantPipe, DatePipe, CorrigerVenteComponent],
   templateUrl: './commande-detail.page.html',
   styleUrls: ['./caisse.page.scss', './reglement.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -109,6 +112,17 @@ export class CommandeVenteDetailPage implements OnInit {
   readonly peutEncaisser = computed(() => this.auth.hasPermission('commande_client.encaisser'));
   readonly peutSaisirPaiement = computed(() => this.auth.hasPermission('paiement.create'));
   readonly peutAppliquerRemise = computed(() => this.auth.hasPermission('remise.create'));
+  /** Réécrire une vente passée : permission dédiée, hors des rôles par défaut. */
+  private readonly aLeDroitDeCorriger = computed(() =>
+    this.auth.hasPermission('commande_client.corriger'),
+  );
+  readonly peutCorriger = computed(
+    () =>
+      this.aLeDroitDeCorriger() && (this.statut() === 'servie' || this.statut() === 'encaissee'),
+  );
+  readonly impayeSessionFermee = computed(() => this.commande()?.impaye_session_fermee === true);
+  readonly correctionOuverte = signal(false);
+  readonly corrections = signal<CorrectionVente[]>([]);
   /** Le serveur le note à la commande, le caissier le complète au règlement. */
   readonly peutNoterAppartement = computed(
     () =>
@@ -117,6 +131,11 @@ export class CommandeVenteDetailPage implements OnInit {
   );
 
   readonly statut = computed<StatutCommandeClient | null>(() => this.commande()?.statut ?? null);
+
+  /** Note d'une saisie différée : « Envoyer » la valide et la sert d'un coup. */
+  readonly enSaisieDifferee = computed(
+    () => this.commande()?.session_caisse?.saisie_differee === true,
+  );
   readonly estOuverte = computed(() => this.statut() === 'ouverte');
   readonly estEnvoyee = computed(() => this.statut() === 'envoyee_en_cuisine');
   readonly estServie = computed(() => this.statut() === 'servie');
@@ -383,6 +402,7 @@ export class CommandeVenteDetailPage implements OnInit {
         next: (commande) => {
           this.commande.set(commande);
           this.loading.set(false);
+          this.chargerCorrections();
           if (loadProduits) {
             this.chargerProduits(commande);
           }
@@ -390,6 +410,57 @@ export class CommandeVenteDetailPage implements OnInit {
         error: () => {
           this.loading.set(false);
           this.error.set('Commande introuvable.');
+        },
+      });
+  }
+
+  private chargerCorrections(): void {
+    if (!this.aLeDroitDeCorriger()) {
+      return;
+    }
+    this.commandeService
+      .corrections(this.commandeId)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ corrections }) => this.corrections.set(corrections),
+        // L'historique manquant n'empêche pas de lire la note.
+        error: () => this.corrections.set([]),
+      });
+  }
+
+  apresCorrection(): void {
+    this.correctionOuverte.set(false);
+    this.reload();
+  }
+
+  async annulerVente(): Promise<void> {
+    const motif = await this.alertes.saisir({
+      titre: 'Annuler cette vente',
+      texte: 'Ses paiements sortent de la caisse et ses produits reviennent en stock.',
+      label: 'Motif',
+      placeholder: 'Ex : saisie deux fois',
+      obligatoire: 'Indiquez pourquoi cette vente est annulée.',
+      confirmer: 'Annuler la vente',
+      annuler: 'Revenir',
+      danger: true,
+    });
+    if (!motif || this.busy()) {
+      return;
+    }
+    this.busy.set(true);
+    this.commandeService
+      .annulerVente(this.commandeId, motif)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: ({ avertissements }) => {
+          this.busy.set(false);
+          this.alertes.succes('Vente annulée.');
+          avertissements.forEach((message) => this.alertes.avertissement(message));
+          this.reload();
+        },
+        error: (err: HttpErrorResponse) => {
+          this.busy.set(false);
+          this.error.set(apiErrorMessage(err, 'Annulation impossible.'));
         },
       });
   }
@@ -840,27 +911,25 @@ export class CommandeVenteDetailPage implements OnInit {
     }
     this.busy.set(true);
     this.formError.set(null);
-    this.commandeService
-      .ajouterPaiement(
-        this.commandeId,
-        payloadPaiement(
-          this.paiementForm.getRawValue().mode_de_paiement_id,
-          this.saisie(),
-          this.modeExigeAppartement() ? appartement : null,
-        ),
-      )
-      .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe({
-        next: () => {
-          this.busy.set(false);
-          this.drawerMode.set(null);
-          this.reload();
-        },
-        error: (err: HttpErrorResponse) => {
-          this.busy.set(false);
-          this.formError.set(apiErrorMessage(err, 'Paiement impossible.'));
-        },
-      });
+    const payload = payloadPaiement(
+      this.paiementForm.getRawValue().mode_de_paiement_id,
+      this.saisie(),
+      appartement,
+    );
+    const envoi: Observable<unknown> = this.impayeSessionFermee()
+      ? this.commandeService.reglerImpaye(this.commandeId, payload)
+      : this.commandeService.ajouterPaiement(this.commandeId, payload);
+    envoi.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.drawerMode.set(null);
+        this.reload();
+      },
+      error: (err: HttpErrorResponse) => {
+        this.busy.set(false);
+        this.formError.set(apiErrorMessage(err, 'Paiement impossible.'));
+      },
+    });
   }
 
   // ─────────── remise ───────────

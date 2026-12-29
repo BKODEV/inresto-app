@@ -4,8 +4,11 @@ import { Observable, map } from 'rxjs';
 
 import { environment } from '../../../../environments/environment';
 import { ApiResponse } from '../api.types';
+import { CommandeClient } from '../commande-client/commande-client.model';
 import {
   FermerSessionPayload,
+  NoteDiffereePayload,
+  OuvrirSessionDiffereePayload,
   OuvrirSessionPayload,
   PositionCaisse,
   SessionCaisse,
@@ -49,6 +52,32 @@ export class SessionCaisseService {
 
   ouvrir(payload: OuvrirSessionPayload): Observable<SessionCaisse> {
     return this.http.post<ApiResponse<SessionCaisse>>(this.base, payload).pipe(map((r) => r.data));
+  }
+
+  /** Rattrapage : une session ouverte à une date passée. */
+  ouvrirDifferee(payload: OuvrirSessionDiffereePayload): Observable<SessionCaisse> {
+    return this.http
+      .post<ApiResponse<SessionCaisse>>(`${this.base}/differee`, payload)
+      .pipe(map((r) => r.data));
+  }
+
+  /** Une note de rattrapage ouverte, servie, réglée et encaissée d'un coup. */
+  /** Vente rapide en plein service : envoyée en cuisine, réglée d'avance. */
+  venteRapide(id: number, payload: NoteDiffereePayload): Observable<CommandeClient> {
+    return this.http
+      .post<ApiResponse<CommandeClient>>(`${this.base}/${id}/ventes-rapides`, payload)
+      .pipe(map((r) => r.data));
+  }
+
+  saisirNoteDifferee(id: number, payload: NoteDiffereePayload): Observable<CommandeClient> {
+    return this.http
+      .post<ApiResponse<CommandeClient>>(`${this.base}/${id}/notes-differees`, payload)
+      .pipe(map((r) => r.data));
+  }
+
+  /** Supprime une session ouverte par erreur, vide de toute opération. */
+  supprimer(id: number): Observable<void> {
+    return this.http.delete<ApiResponse<unknown>>(`${this.base}/${id}`).pipe(map(() => undefined));
   }
 
   fermer(id: number, payload: FermerSessionPayload): Observable<SessionCaisse> {

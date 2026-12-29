@@ -47,6 +47,14 @@ export interface SessionCaisse {
    */
   ecart_ouverture: string | null;
   /**
+   * Rattrapage d'un intervalle passé : vit à côté de la session du jour, tout
+   * ce qui s'y saisit est daté à son ouverture. Réservé à
+   * `session_caisse.saisie_differee`.
+   */
+  saisie_differee?: boolean;
+  /** Fermée en voyant le théorique : une correction, pas un comptage à l'aveugle. */
+  fermeture_theorique_visible?: boolean;
+  /**
    * Sens de l'écart, calculé par l'API : il dépend de la tolérance du site, que
    * le front n'a pas sous la main. Absent tant que la session est ouverte.
    */
@@ -80,8 +88,25 @@ export interface ConstatParMode {
   montant_constate: number | null;
 }
 
+/** Ouverture d'une saisie différée, à une date passée. */
+export interface OuvrirSessionDiffereePayload {
+  caisse_id: number;
+  /** ISO 8601, dans le passé (au plus 31 jours par défaut). */
+  ouvert_le: string;
+  fonds_initial?: number;
+  notes?: string | null;
+}
+
 export interface FermerSessionPayload {
   rapprochements: ConstatParMode[];
+  /** Saisie différée seulement : la fin de la période rattrapée (ISO 8601). */
+  date_fin?: string;
+  /**
+   * Fermer malgré des notes servies non réglées, reportées sur la session
+   * suivante. Exige `session_caisse.reporter_impayes` et un motif.
+   */
+  reporter_impayes?: boolean;
+  motif_report?: string | null;
   /** Passer outre le compte d'un contenant. Exige la permission dédiée. */
   forcer?: boolean;
   motif_forcage?: string | null;
@@ -128,4 +153,12 @@ export interface PositionCaisse {
     total: number;
     par_serveur: PourboireParServeur[];
   };
+}
+
+/** Saisie rapide d'une note complète dans une saisie différée. */
+export interface NoteDiffereePayload {
+  table_id: number;
+  notes?: string | null;
+  lignes: { produit_id: number; quantite: number }[];
+  paiements: { mode_de_paiement_id: number; montant: number; appartement?: string | null }[];
 }

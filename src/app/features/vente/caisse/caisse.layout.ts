@@ -67,6 +67,20 @@ export class CaisseLayout {
   readonly tabs = computed(() => this.allTabs.filter((t) => this.auth.hasPermission(t.permission)));
 
   constructor() {
-    redirigerVersOngletAutorise(this.tabs().map((t) => t.route));
+    // Pages hors barre d'onglets : la fiche d'une note (l'API en garde les
+    // données) et l'écran de saisie rapide d'une saisie différée.
+    redirigerVersOngletAutorise(
+      this.tabs().map((t) => t.route),
+      [
+        'commandes/:id',
+        ...(this.auth.hasPermission('session_caisse.saisie_differee')
+          ? ['saisie-differee/:id']
+          : []),
+        ...(this.auth.hasPermission('commande_client.create') &&
+        this.auth.hasPermission('paiement.create')
+          ? ['vente-rapide/:id']
+          : []),
+      ],
+    );
   }
 }

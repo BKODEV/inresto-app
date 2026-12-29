@@ -113,6 +113,31 @@ export interface ServicePass {
   lignes: LigneCommandeClient[];
 }
 
+/** Trace d'une vente corrigée ou annulée après coup. */
+export interface CorrectionVente {
+  id: number;
+  type: 'correction' | 'annulation';
+  motif: string;
+  auteur?: string;
+  avant: { montant_total: string };
+  apres: { montant_total: string } | null;
+  created_at: string;
+}
+
+/** État voulu d'une vente passée : ce qui n'y figure pas est retiré. */
+export interface CorrigerVentePayload {
+  motif: string;
+  appartement?: string | null;
+  lignes: { id: number | null; produit_id: number; quantite: number; prix_unitaire: number }[];
+  paiements: { id: number | null; mode_de_paiement_id: number; montant: number }[];
+}
+
+export interface ResultatCorrection {
+  commande: CommandeClient;
+  /** Ce qu'il reste à vérifier à la main (stock, versements). */
+  avertissements: string[];
+}
+
 export interface CommandeClient {
   id: number;
   table_id: number;
@@ -149,6 +174,8 @@ export interface CommandeClient {
   reste_a_payer: string;
   /** Vrai tant que rien n'a jamais garni la commande : abandon sans motif. */
   peut_etre_liberee: boolean;
+  /** Impayé d'une session fermée : se règle dans la caisse du jour. */
+  impaye_session_fermee?: boolean;
   notes: string | null;
   table?: TableSalle;
   session_caisse?: SessionCaisse;

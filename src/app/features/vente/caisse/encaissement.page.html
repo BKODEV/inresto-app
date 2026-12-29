@@ -146,9 +146,6 @@
 
     @if (etape() === 'saisie') {
       <form class="drawer-body" [formGroup]="reglementForm" (ngSubmit)="regler()" novalidate>
-        @if (formError()) {
-          <div class="alert-error" style="margin-bottom: 16px">{{ formError() }}</div>
-        }
         @if (info()) {
           <div class="alert-info" style="margin-bottom: 16px">{{ info() }}</div>
         }
@@ -210,24 +207,29 @@
           </div>
         </div>
 
-        <!-- Repas compris dans l'hébergement : le restaurant n'encaisse rien,
-             la réception facturera le séjour. Sans appartement, la note n'est
-             pas rapprochable. -->
-        @if (modeExigeAppartement()) {
-          <label class="field-label" style="margin-top: 16px">
-            <span class="field-text">Appartement du client <span class="required">*</span></span>
-            <input
-              class="field-input"
-              type="text"
-              maxlength="255"
-              placeholder="Ex. B12"
-              formControlName="appartement"
-            />
-            <span class="field-hint">
-              Imprimé sur l'addition et le reçu, avec une ligne pour la signature du client.
-            </span>
-          </label>
-        }
+        <!-- Noté quel que soit le mode, exigé si le séjour porte le repas. -->
+        <label class="field-label" style="margin-top: 16px">
+          <span class="field-text">
+            Appartement / chambre
+            @if (modeExigeAppartement()) {
+              <span class="required">*</span>
+            }
+          </span>
+          <input
+            class="field-input"
+            type="text"
+            maxlength="255"
+            placeholder="Ex. B12"
+            formControlName="appartement"
+          />
+          <span class="field-hint">
+            @if (modeExigeAppartement()) {
+              Obligatoire : la réception doit savoir quel séjour est concerné.
+            } @else {
+              Facultatif si le client paie au comptoir.
+            }
+          </span>
+        </label>
 
         <label class="field-label" style="margin-top: 16px">
           <span class="field-text">Montant encaissé <span class="required">*</span></span>
@@ -310,6 +312,63 @@
           </button>
         }
 
+        @for (p of parts(); track $index; let i = $index) {
+          <div class="autre-mode" [id]="'autre-mode-' + i">
+            <div class="autre-mode-titre">
+              <span class="field-text">Autre paiement</span>
+              <button
+                class="btn-icon"
+                type="button"
+                aria-label="Retirer ce paiement"
+                (click)="retirerPart(i)"
+              >
+                ✕
+              </button>
+            </div>
+            <label class="field-label">
+              <span class="field-text">Mode</span>
+              <select
+                class="field-select"
+                (change)="modifierPart(i, 'modeId', $any($event.target).value)"
+              >
+                @for (m of modes(); track m.id) {
+                  <option [value]="m.id" [selected]="m.id === p.modeId">{{ m.libelle }}</option>
+                }
+              </select>
+            </label>
+            <label class="field-label">
+              <span class="field-text">Montant <span class="required">*</span></span>
+              <input
+                class="field-input"
+                type="number"
+                min="0"
+                step="1"
+                [value]="p.montant"
+                (input)="modifierPart(i, 'montant', $any($event.target).value)"
+              />
+            </label>
+            @if (modeDe(p.modeId)?.compte_en_caisse) {
+              <label class="field-label">
+                <span class="field-text">Reçu du client <span class="required">*</span></span>
+                <input
+                  class="field-input"
+                  type="number"
+                  min="0"
+                  step="1"
+                  [value]="p.recu"
+                  (input)="modifierPart(i, 'recu', $any($event.target).value)"
+                />
+                @if (monnaieDe(p) > 0) {
+                  <span class="field-hint">Monnaie à rendre : {{ monnaieDe(p) | montant }}</span>
+                }
+              </label>
+            }
+          </div>
+        }
+        <button class="btn btn-secondary btn-bloc" type="button" (click)="ajouterMoyen()">
+          + Ajouter un autre mode de paiement
+        </button>
+
         <!-- Dit avant de valider si le geste solde la note ou s'il faudra
              enchaîner : espèces puis carte, acompte, partage d'addition. -->
         @if (!soldeLaNote()) {
@@ -324,6 +383,10 @@
         }
       </form>
 
+      <!-- Hors de la zone qui défile : un refus doit se voir où qu'on soit. -->
+      @if (formError()) {
+        <div class="alert-error" role="alert" style="margin: 12px 24px">{{ formError() }}</div>
+      }
       <div class="drawer-footer">
         <button
           class="btn btn-secondary"

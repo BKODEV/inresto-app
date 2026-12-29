@@ -1,10 +1,10 @@
 /**
- * Les six sources agrégées par l'API. `versement` en fait partie : les sorties
+ * Les sept sources agrégées par l'API. `versement` en fait partie : les sorties
  * de tiroir remontaient déjà dans les résultats, sans que le type existe ici —
  * elles s'affichaient donc avec un libellé vide.
  */
 export type TypeEvenementJournal =
-  'annulation' | 'remise' | 'paiement' | 'encaissement' | 'versement' | 'impression';
+  'annulation' | 'remise' | 'paiement' | 'encaissement' | 'versement' | 'impression' | 'correction';
 
 /**
  * Un geste sensible du service. Forme commune à toutes les sources agrégées par

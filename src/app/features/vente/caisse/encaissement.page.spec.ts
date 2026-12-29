@@ -103,6 +103,22 @@ describe('EncaissementPage — tiroir de règlement', () => {
     expect(page.etape()).toBe('reglee');
   });
 
+  it('ne reclôt pas une note de saisie différée déjà encaissée par son paiement', () => {
+    const encaissee = note({ montant_paye: '5000.00', reste_a_payer: '0.00', statut: 'encaissee' });
+    const { page, api } = creer({
+      api: { get: vi.fn().mockReturnValue(of(encaissee)) } as Partial<CommandeClientService>,
+    });
+    page.notes.set([note()]);
+
+    page.ouvrirReglement(page.notes()[0]);
+    page.reglementForm.patchValue({ montant_recu: 5000 });
+    page.regler();
+
+    expect(api.encaisser).not.toHaveBeenCalled();
+    expect(page.notes()).toEqual([]);
+    expect(page.etape()).toBe('reglee');
+  });
+
   /**
    * `montant` alimente le fond de caisse théorique de la session. Y inscrire le
    * billet tendu compterait comme en tiroir de l'argent déjà rendu au client,
@@ -378,6 +394,152 @@ describe('EncaissementPage — tiroir de règlement', () => {
 
     page.regler();
 
+    expect(api.ajouterPaiement).not.toHaveBeenCalled();
+  });
+
+  const TROIS_MODES = [
+    { id: 5, libelle: 'Espèces', compte_en_caisse: true, ordre: 1, statut: 'actif' },
+    { id: 9, libelle: 'Carte bancaire', compte_en_caisse: false, ordre: 2, statut: 'actif' },
+    {
+      id: 12,
+      libelle: 'Sur facture hébergement',
+      compte_en_caisse: false,
+      exige_appartement: true,
+      ordre: 3,
+      statut: 'actif',
+    },
+  ] as never;
+
+  it('partage une note entre plusieurs modes en une seule validation', () => {
+    const soldee = note({ montant_paye: '5000.00', reste_a_payer: '0.00' });
+    const { page, api } = creer({
+      api: {
+        get: vi.fn().mockReturnValue(of(soldee)),
+        encaisser: vi.fn().mockReturnValue(of({ ...soldee, statut: 'encaissee' })),
+      } as Partial<CommandeClientService>,
+    });
+    page.modes.set(TROIS_MODES);
+    page.notes.set([note()]);
+    page.ouvrirReglement(page.notes()[0]);
+
+    // Le premier mode prend tout : la ligne s'ouvre à zéro, et la remplir
+    // baisse d'autant le premier montant.
+    page.ajouterMoyen();
+    expect(page.parts()).toEqual([{ modeId: 9, montant: 0, recu: 0 }]);
+    page.modifierPart(0, 'montant', '3000');
+    expect(page.reglementForm.getRawValue().montant).toBe(2000);
+    page.reglementForm.patchValue({ montant_recu: 5000 });
+    expect(page.soldeLaNote()).toBe(true);
+    expect(api.ajouterPaiement).not.toHaveBeenCalled();
+
+    page.regler();
+
+    expect((api.ajouterPaiement as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[1])).toEqual([
+      { mode_de_paiement_id: 5, montant: 2000, pourboire: null, montant_recu: 5000 },
+      { mode_de_paiement_id: 9, montant: 3000, pourboire: null, montant_recu: null },
+    ]);
+    expect(api.encaisser).toHaveBeenCalledTimes(1);
+    // La monnaie de la part en espèces n'est pas oubliée.
+    expect(page.monnaieARendre()).toBe(3000);
+  });
+
+  it('retirer une part rend son montant à la saisie', () => {
+    const { page } = creer();
+    page.modes.set(TROIS_MODES);
+    page.ouvrirReglement(note());
+    page.reglementForm.patchValue({ montant: 2000, montant_recu: 2000 });
+    page.ajouterMoyen();
+    // Montant déjà baissé : la ligne ajoutée prend le reste.
+    expect(page.parts()[0].montant).toBe(3000);
+
+    page.retirerPart(0);
+
+    expect(page.reglementForm.getRawValue().montant).toBe(5000);
+    expect(page.soldeLaNote()).toBe(true);
+  });
+
+  it('refuse une ligne sans montant ou en espèces sans billet', () => {
+    const { page, api } = creer();
+    page.modes.set(TROIS_MODES);
+    page.ouvrirReglement(note());
+    page.choisirMode(9);
+    page.ajouterMoyen();
+    page.regler();
+    expect(page.formError()).toContain('Indiquez le montant');
+
+    page.modifierPart(0, 'montant', '1000');
+    expect(page.modeDe(page.parts()[0].modeId)?.libelle).toBe('Espèces');
+    page.regler();
+    expect(page.formError()).toContain('reçu');
+    expect(api.ajouterPaiement).not.toHaveBeenCalled();
+  });
+
+  it("n'encaisse pas deux fois une part enregistrée avant un échec", () => {
+    const refus = throwError(() => new HttpErrorResponse({ status: 422 }));
+    const { page, api } = creer({
+      api: {
+        ajouterPaiement: vi.fn().mockReturnValueOnce(of({})).mockReturnValue(refus),
+        get: vi
+          .fn()
+          .mockReturnValue(of(note({ montant_paye: '2000.00', reste_a_payer: '3000.00' }))),
+      } as Partial<CommandeClientService>,
+    });
+    page.modes.set(TROIS_MODES);
+    page.notes.set([note()]);
+    page.ouvrirReglement(page.notes()[0]);
+    page.reglementForm.patchValue({ montant: 2000, montant_recu: 2000 });
+    page.ajouterMoyen();
+
+    page.regler();
+
+    expect(page.parts()).toEqual([]);
+    expect(page.cible()?.reste_a_payer).toBe('3000.00');
+    expect(page.soldeLaNote()).toBe(true);
+    expect(page.formError()).not.toBeNull();
+
+    page.regler();
+    expect(api.ajouterPaiement).toHaveBeenCalledTimes(3);
+    expect(api.ajouterPaiement).toHaveBeenLastCalledWith(
+      142,
+      expect.objectContaining({ mode_de_paiement_id: 9, montant: 3000 }),
+    );
+  });
+
+  it("exige l'appartement sur la facture d'hébergement, le garde s'il est donné ailleurs", () => {
+    const { page, api } = creer({
+      api: { get: vi.fn().mockReturnValue(of(note())) } as Partial<CommandeClientService>,
+    });
+    page.modes.set(TROIS_MODES);
+    page.notes.set([note()]);
+    page.ouvrirReglement(page.notes()[0]);
+    page.choisirMode(12);
+    page.regler();
+    expect(page.formError()).toContain('appartement');
+    expect(api.ajouterPaiement).not.toHaveBeenCalled();
+
+    page.choisirMode(9);
+    page.reglementForm.patchValue({ appartement: ' 2B ' });
+    page.regler();
+    expect(api.ajouterPaiement).toHaveBeenCalledWith(
+      142,
+      expect.objectContaining({ mode_de_paiement_id: 9, appartement: '2B' }),
+    );
+  });
+
+  it("règle un impayé d'une session fermée dans la caisse du jour", () => {
+    const reglerImpaye = vi.fn().mockReturnValue(of({}));
+    const { page, api } = creer({
+      api: {
+        reglerImpaye,
+        get: vi.fn().mockReturnValue(of(note({ statut: 'encaissee', reste_a_payer: '0.00' }))),
+      } as Partial<CommandeClientService>,
+    });
+    page.ouvrirReglement(note({ impaye_session_fermee: true }));
+    page.reglementForm.patchValue({ montant_recu: 5000 });
+
+    page.regler();
+
+    expect(reglerImpaye).toHaveBeenCalledOnce();
     expect(api.ajouterPaiement).not.toHaveBeenCalled();
   });
 

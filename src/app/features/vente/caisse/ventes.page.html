@@ -2,7 +2,9 @@
   <div class="page-header">
     <div>
       <h1 class="page-title">Ventes</h1>
-      <p class="page-subtitle">Notes encaissées de la session, les plus récentes d'abord.</p>
+      <p class="page-subtitle">
+        Notes encaissées d'une session, ou impayés du point de vente, les plus récents d'abord.
+      </p>
     </div>
   </div>
 
@@ -41,12 +43,21 @@
         </select>
       </label>
 
+      <label class="field-label">
+        <span class="field-text">Afficher</span>
+        <select class="field-select" (change)="onAffichageChange($any($event.target).value)">
+          <option value="encaissees" [selected]="!impayes()">Ventes d'une session</option>
+          <option value="impayes" [selected]="impayes()">Impayés, toutes sessions</option>
+        </select>
+      </label>
+
       <!-- Le périmètre est la session, pas la journée : un service qui dépasse
            minuit doit rester d'un seul tenant. -->
       <label class="field-label">
         <span class="field-text">Session</span>
         <select
           class="field-select"
+          [disabled]="impayes()"
           [value]="selectedSessionId()"
           (change)="onSessionChange($any($event.target).value)"
         >
@@ -63,7 +74,11 @@
 
       <label class="field-label">
         <span class="field-text">Règlement</span>
-        <select class="field-select" (change)="onModeChange($any($event.target).value)">
+        <select
+          class="field-select"
+          [disabled]="impayes()"
+          (change)="onModeChange($any($event.target).value)"
+        >
           <option value="" [selected]="selectedModeId() === null">Tous les modes</option>
           @for (m of modes(); track m.id) {
             <option [value]="m.id" [selected]="selectedModeId() === m.id">{{ m.libelle }}</option>
@@ -73,7 +88,7 @@
 
       @if (totalSession() > 0) {
         <div class="encaisse-total">
-          <span class="field-text">Notes encaissées</span>
+          <span class="field-text">{{ impayes() ? 'Notes impayées' : 'Notes encaissées' }}</span>
           <strong>{{ totalSession() }}</strong>
         </div>
       }
@@ -95,8 +110,12 @@
       </div>
     } @else if (ventes().length === 0) {
       <div class="empty-state">
-        <span class="empty-title">Aucune vente</span>
-        <span class="empty-message">Rien n'a encore été encaissé sur cette session.</span>
+        <span class="empty-title">{{ impayes() ? 'Aucun impayé' : 'Aucune vente' }}</span>
+        <span class="empty-message">{{
+          impayes()
+            ? 'Toutes les notes servies sont réglées.'
+            : "Rien n'a encore été encaissé sur cette session."
+        }}</span>
       </div>
     } @else {
       <!-- Ce que chaque mode a encaissé. C'est la lecture qui prépare la
@@ -120,7 +139,7 @@
         <div class="ventilation-mode ventilation-mode-total">
           <span class="field-text">
             @if (pageUnique()) {
-              Total encaissé
+              {{ impayes() ? 'Reste dû' : 'Total encaissé' }}
             } @else {
               Total de la page
             }
@@ -157,7 +176,9 @@
           <tbody>
             @for (v of ventes(); track v.id) {
               <tr>
-                <td class="td-mono">{{ v.date_heure | date: 'shortTime' }}</td>
+                <td class="td-mono">
+                  {{ v.date_heure | date: (impayes() ? 'short' : 'shortTime') }}
+                </td>
                 <td class="td-mono">
                   <a class="lien-note" [routerLink]="['/vente/caisse/commandes', v.id]">
                     #{{ v.id }}
@@ -182,7 +203,7 @@
                   }
                 </td>
                 <td class="num td-mono">
-                  <strong>{{ v.montant_du | montant }}</strong>
+                  <strong>{{ (impayes() ? v.reste_a_payer : v.montant_du) | montant }}</strong>
                 </td>
                 <td class="td-actions">
                   <button

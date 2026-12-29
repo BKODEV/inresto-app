@@ -38,7 +38,10 @@ describe('CommandesVentePage — attente de règlement et mes tables', () => {
         { provide: TableService, useValue: { list: () => of(tables) } },
         { provide: SessionCaisseService, useValue: { list: () => of([]) } },
         { provide: PointDeVenteService, useValue: { list: () => of([]) } },
-        { provide: AuthService, useValue: { user: () => ({ id: MOI }) } },
+        {
+          provide: AuthService,
+          useValue: { user: () => ({ id: MOI }), hasPermission: () => true },
+        },
         {
           provide: SelectedSiteService,
           useValue: { selectedSite: () => null, estConsolide: () => false, selectedId: () => 1 },
@@ -124,5 +127,45 @@ describe('CommandesVentePage — attente de règlement et mes tables', () => {
     page.mesTablesSeulement.set(true);
 
     expect(page.plan().map((e) => e.table.numero)).toEqual(['T01']);
+  });
+
+  // ───────────────────────── saisie différée ─────────────────────────
+
+  const DU_JOUR = { id: 1, statut: 'ouverte', saisie_differee: false, ouvert_le: '' };
+  const DIFFEREE = {
+    id: 2,
+    statut: 'ouverte',
+    saisie_differee: true,
+    ouvert_le: '2026-12-15T12:00:00Z',
+  };
+
+  it('tient les notes de saisie différée hors du plan de salle', () => {
+    const page = creer([commande({ id: 5, table_id: 10, session_caisse_id: 2 })]);
+    page.sessions.set([DU_JOUR, DIFFEREE] as never);
+
+    expect(page.plan()[0].commande).toBeNull();
+  });
+
+  it('propose toutes les tables à une saisie différée, les libres seulement sinon', () => {
+    const page = creer([], [
+      { id: 10, numero: 'T01', statut: 'occupee' },
+      { id: 11, numero: 'T02', statut: 'libre' },
+    ] as never);
+    page.sessions.set([DU_JOUR, DIFFEREE] as never);
+
+    page.form.controls.session_caisse_id.setValue(1);
+    expect(page.tablesDisponibles().map((t) => t.id)).toEqual([11]);
+
+    page.form.controls.session_caisse_id.setValue(2);
+    expect(page.tablesDisponibles().map((t) => t.id)).toEqual([10, 11]);
+  });
+
+  it('ouvre une table du plan sur la session du jour, jamais sur la saisie différée', () => {
+    const page = creer([], [{ id: 11, numero: 'T02', statut: 'libre' }] as never);
+    page.sessions.set([DIFFEREE, DU_JOUR] as never);
+
+    page.ouvrirTable({ table: { id: 11 } as never, commande: null });
+
+    expect(page.form.getRawValue().session_caisse_id).toBe(1);
   });
 });

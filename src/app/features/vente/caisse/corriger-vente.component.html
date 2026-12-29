@@ -1,0 +1,165 @@
+<div class="drawer-overlay" (click)="ferme.emit()"></div>
+<div class="drawer" role="dialog" aria-modal="true" aria-label="Corriger la vente">
+  <div class="drawer-header">
+    <h2 class="drawer-title">Corriger la vente #{{ commandeId() }}</h2>
+    <button class="btn-icon" type="button" aria-label="Fermer" (click)="ferme.emit()">✕</button>
+  </div>
+  <div class="drawer-body">
+    @if (erreur()) {
+      <div class="alert-error" style="margin-bottom: 16px">{{ erreur() }}</div>
+    }
+    @if (chargement()) {
+      <div class="loading-row">
+        <div class="spinner"></div>
+        <span>Chargement…</span>
+      </div>
+    } @else {
+      <span class="field-text">Articles</span>
+      @for (l of lignes(); track $index; let i = $index) {
+        <div style="display: flex; gap: 8px; align-items: center; margin-top: 8px">
+          <span style="flex: 1 1 auto; min-width: 0">{{ l.libelle }}</span>
+          <input
+            class="field-input"
+            style="flex: 0 0 70px"
+            type="number"
+            min="1"
+            step="1"
+            [attr.aria-label]="'Quantité de ' + l.libelle"
+            [value]="l.quantite"
+            (change)="modifierLigne(i, 'quantite', $any($event.target).value)"
+          />
+          <input
+            class="field-input"
+            style="flex: 0 0 110px"
+            type="number"
+            min="0"
+            step="1"
+            [attr.aria-label]="'Prix de ' + l.libelle"
+            [value]="l.prix"
+            (change)="modifierLigne(i, 'prix', $any($event.target).value)"
+          />
+          <button
+            class="btn-icon"
+            type="button"
+            [attr.aria-label]="'Retirer ' + l.libelle"
+            (click)="retirerLigne(i)"
+          >
+            ✕
+          </button>
+        </div>
+      }
+      <div style="margin-top: 12px">
+        <app-recherche-select
+          placeholder="Ajouter un article : tapez pour chercher…"
+          videMessage="Aucun produit ne correspond"
+          [options]="optionsProduits()"
+          [effacerApresChoix]="true"
+          (choisi)="ajouterProduit($event)"
+        />
+      </div>
+
+      <div style="margin-top: 20px">
+        <span class="field-text">Règlement</span>
+        @for (p of paiements(); track $index; let i = $index) {
+          <div style="display: flex; gap: 8px; align-items: center; margin-top: 8px">
+            <select
+              class="field-select"
+              style="flex: 1 1 auto"
+              aria-label="Mode de paiement"
+              (change)="modifierPaiement(i, 'modeId', $any($event.target).value)"
+            >
+              @for (m of modes(); track m.id) {
+                <option [value]="m.id" [selected]="m.id === p.modeId">{{ m.libelle }}</option>
+              }
+            </select>
+            <input
+              class="field-input"
+              style="flex: 0 0 120px"
+              type="number"
+              min="0"
+              step="1"
+              aria-label="Montant payé"
+              [value]="p.montant"
+              (input)="modifierPaiement(i, 'montant', $any($event.target).value)"
+            />
+            <button
+              class="btn-icon"
+              type="button"
+              aria-label="Retirer ce paiement"
+              (click)="retirerPaiement(i)"
+            >
+              ✕
+            </button>
+          </div>
+        } @empty {
+          <p class="field-hint">Aucun paiement : la vente sera impayée.</p>
+        }
+        <button
+          class="btn btn-secondary"
+          type="button"
+          style="margin-top: 8px"
+          (click)="ajouterPaiement()"
+        >
+          + Ajouter un paiement
+        </button>
+      </div>
+
+      <div class="sub-list" style="margin-top: 20px">
+        <div class="sub-row">
+          <span>Total des articles</span><strong>{{ total() | montant }}</strong>
+        </div>
+        <div class="sub-row">
+          <span>Payé</span><span>{{ regle() | montant }}</span>
+        </div>
+        @if (reste() > 0) {
+          <div class="sub-row">
+            <span>Restera impayé</span>
+            <strong class="total-value--reste">{{ reste() | montant }}</strong>
+          </div>
+        }
+      </div>
+      @if (remises() !== 0) {
+        <p class="field-hint">
+          Cette note porte une remise ou des suppléments de menu : le montant dû final en tient
+          compte.
+        </p>
+      }
+
+      <label class="field-label" style="margin-top: 16px">
+        <span class="field-text">Appartement</span>
+        <input
+          class="field-input"
+          type="text"
+          maxlength="255"
+          [value]="appartement()"
+          (input)="appartement.set($any($event.target).value)"
+        />
+      </label>
+      <label class="field-label" style="margin-top: 16px">
+        <span class="field-text">Motif <span class="required">*</span></span>
+        <input
+          class="field-input"
+          type="text"
+          maxlength="1000"
+          placeholder="Ex : un seul jus de passion, pas deux"
+          [value]="motif()"
+          (input)="motif.set($any($event.target).value)"
+        />
+      </label>
+    }
+  </div>
+  <div class="drawer-footer">
+    @if (!chargement() && probleme(); as message) {
+      <span class="field-hint" style="margin-right: auto">{{ message }}</span>
+    }
+    <button class="btn btn-secondary" type="button" (click)="ferme.emit()">Fermer</button>
+    <button
+      class="btn btn-primary"
+      type="button"
+      [disabled]="envoi() || chargement() || probleme() !== null"
+      (click)="enregistrer()"
+    >
+      Enregistrer la correction
+    </button>
+  </div>
+</div>

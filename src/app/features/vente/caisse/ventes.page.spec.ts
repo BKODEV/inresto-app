@@ -99,6 +99,20 @@ describe('VentesPage — ventes d’une session de caisse', () => {
     expect(filtres.avec_paiements).toBe(true);
   });
 
+  it('liste les impayés de toutes les sessions et totalise le reste dû', () => {
+    const { page, listPagine } = creer({
+      ventes: [vente({ statut: 'servie', reste_a_payer: '3000.00' })],
+    });
+    page.onCaisseChange('3');
+
+    page.onAffichageChange('impayes');
+
+    const filtres = listPagine.mock.lastCall?.[0] as CommandeFiltres;
+    expect(filtres.statut).toEqual(['servie']);
+    expect(filtres.session_caisse_id).toBeUndefined();
+    expect(page.totalPage()).toBe(3000);
+  });
+
   /**
    * Le point des repas compris dans l'hébergement : la réception relit les
    * notes réglées par ce mode, appartement par appartement.

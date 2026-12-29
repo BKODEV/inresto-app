@@ -13,10 +13,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { Observable, of, switchMap } from 'rxjs';
+import { Observable, concatMap, from, last, of, switchMap, tap } from 'rxjs';
 
 import { CommandeClientService } from '../../../core/api/commande-client/commande-client.service';
-import { CommandeClient } from '../../../core/api/commande-client/commande-client.model';
+import {
+  CommandeClient,
+  StorePaiementPayload,
+} from '../../../core/api/commande-client/commande-client.model';
 import { ModeDePaiementService } from '../../../core/api/mode-de-paiement/mode-de-paiement.service';
 import { ModeDePaiement } from '../../../core/api/mode-de-paiement/mode-de-paiement.model';
 import {
@@ -42,6 +45,14 @@ import { rafraichissementAuto } from '../../../core/temps/rafraichissement-auto'
 import { SiteRequisComponent } from '../../../shared/site-requis/site-requis.component';
 import { formatMontant } from '../../../shared/format/nombre.format';
 import { MontantPipe } from '../../../shared/format/nombre.pipes';
+
+/** Un mode de paiement ajouté au premier, pour partager la note. */
+interface PartReglement {
+  modeId: number;
+  montant: number;
+  /** Espèces tendues ; sans objet hors tiroir. */
+  recu: number;
+}
 
 /**
  * Poste de caisse : la file des notes servies, en attente de règlement.
@@ -157,10 +168,21 @@ export class EncaissementPage implements OnInit {
     () => this.modes().find((m) => m.id === this.modeSaisi())?.compte_en_caisse ?? false,
   );
 
-  /** Repas compris dans l'hébergement : il faut dire quel séjour facturer. */
-  readonly modeExigeAppartement = computed(
-    () => this.modes().find((m) => m.id === this.modeSaisi())?.exige_appartement ?? false,
+  /** Modes ajoutés au premier, chacun sur sa ligne avec son montant. */
+  readonly parts = signal<PartReglement[]>([]);
+  private readonly totalParts = computed(() =>
+    this.parts().reduce((total, p) => total + p.montant, 0),
   );
+
+  /**
+   * L'appartement se note quel que soit le mode, mais ne devient obligatoire
+   * que si le séjour porte une part du repas : c'est lui qu'on facturera.
+   */
+  readonly modeExigeAppartement = computed(() => {
+    const retenus = [this.modeSaisi(), ...this.parts().map((p) => p.modeId)];
+
+    return this.modes().some((m) => m.exige_appartement && retenus.includes(m.id));
+  });
 
   /**
    * Ce qu'il restera après ce paiement. Le caissier voit tout de suite s'il
@@ -169,7 +191,7 @@ export class EncaissementPage implements OnInit {
   readonly resteApres = computed(() => {
     const reste = Number(this.cible()?.reste_a_payer ?? 0);
 
-    return Math.round((reste - this.montantSaisi()) * 100) / 100;
+    return Math.round((reste - this.totalParts() - this.montantSaisi()) * 100) / 100;
   });
 
   readonly soldeLaNote = computed(() => this.cible() !== null && this.resteApres() <= 0);
@@ -285,6 +307,7 @@ export class EncaissementPage implements OnInit {
     this.formError.set(null);
     this.info.set(null);
     this.monnaieARendre.set(0);
+    this.parts.set([]);
     this.etape.set('saisie');
     this.cible.set(commande);
     this.reglementForm.reset({
@@ -312,6 +335,112 @@ export class EncaissementPage implements OnInit {
   /** Sélection d'un mode par bouton, en lieu et place d'une liste déroulante. */
   choisirMode(id: number): void {
     this.reglementForm.patchValue({ mode_de_paiement_id: id });
+  }
+
+  modeDe(id: number): ModeDePaiement | undefined {
+    return this.modes().find((m) => m.id === id);
+  }
+
+  saisieDe(part: PartReglement): SaisieReglement {
+    return {
+      montant: part.montant,
+      pourboire: 0,
+      recu: part.recu,
+      enTiroir: this.modeDe(part.modeId)?.compte_en_caisse ?? false,
+    };
+  }
+
+  monnaieDe(part: PartReglement): number {
+    const saisie = this.saisieDe(part);
+
+    return saisie.enTiroir ? Math.max(0, monnaieARendre(saisie)) : 0;
+  }
+
+  /** Ajoute une ligne de paiement, garnie de ce qui reste à payer. */
+  ajouterMoyen(): void {
+    if (this.busy()) {
+      return;
+    }
+    const utilises = [this.modeSaisi(), ...this.parts().map((p) => p.modeId)];
+    const libres = this.modes().filter((m) => !utilises.includes(m.id));
+    // Jamais l'hébergement d'office : ce serait imputer un repas au séjour
+    // sans que personne ne l'ait choisi.
+    const mode = libres.find((m) => !m.exige_appartement) ?? libres[0];
+    this.formError.set(null);
+    this.parts.update((parts) => [
+      ...parts,
+      {
+        modeId: mode?.id ?? modeParDefaut(this.modes()),
+        montant: Math.max(0, this.resteApres()),
+        recu: 0,
+      },
+    ]);
+    const id = `autre-mode-${this.parts().length - 1}`;
+    setTimeout(() => document.getElementById(id)?.scrollIntoView?.({ block: 'center' }));
+  }
+
+  /** Changer le montant d'une ligne laisse le reste au premier mode. */
+  modifierPart(index: number, champ: keyof PartReglement, valeur: string): void {
+    const nombre = Math.max(0, Number(valeur) || 0);
+    this.parts.update((parts) =>
+      parts.map((p, i) => (i === index ? { ...p, [champ]: nombre } : p)),
+    );
+    if (champ === 'montant') {
+      this.equilibrer();
+    }
+  }
+
+  retirerPart(index: number): void {
+    if (this.busy()) {
+      return;
+    }
+    this.parts.update((parts) => parts.filter((_, i) => i !== index));
+    this.equilibrer();
+  }
+
+  private equilibrer(): void {
+    const reste = Number(this.cible()?.reste_a_payer ?? 0) - this.totalParts();
+    this.reglementForm.patchValue({ montant: Math.max(0, Math.round(reste * 100) / 100) });
+  }
+
+  /** Contrôle chaque ligne de paiement, et dit ce qui manque. */
+  private saisieValide(): boolean {
+    if (this.reglementForm.invalid) {
+      this.reglementForm.markAllAsTouched();
+      this.formError.set('Choisissez le mode et indiquez le montant.');
+
+      return false;
+    }
+    if (this.recuManquant()) {
+      this.formError.set('Saisissez les espèces tendues par le client.');
+
+      return false;
+    }
+    if (this.recuInsuffisant()) {
+      this.formError.set('Le montant reçu est inférieur au montant encaissé.');
+
+      return false;
+    }
+    for (const part of this.parts()) {
+      const libelle = this.modeDe(part.modeId)?.libelle ?? 'autre mode';
+      if (part.montant <= 0) {
+        this.formError.set(`Indiquez le montant payé par « ${libelle} », ou retirez la ligne.`);
+
+        return false;
+      }
+      if (recuManquant(this.saisieDe(part)) || recuInsuffisant(this.saisieDe(part))) {
+        this.formError.set(`« ${libelle} » : le montant reçu du client doit couvrir sa part.`);
+
+        return false;
+      }
+    }
+    if (this.parts().length > 0 && this.resteApres() < 0) {
+      this.formError.set('Les paiements dépassent le reste à payer.');
+
+      return false;
+    }
+
+    return true;
   }
 
   fermerReglement(): void {
@@ -361,21 +490,15 @@ export class EncaissementPage implements OnInit {
    * Enregistre le paiement puis clôture si la note tombe à zéro — le geste
    * unique du comptoir. Un montant inférieur au reste laisse la note dans la
    * file, tiroir ouvert sur le nouveau reste : espèces puis carte, ou acompte,
-   * s'enchaînent sans rien rouvrir.
+   * s'enchaînent sans rien rouvrir. Les lignes partent une par une :
+   * chacune est un paiement réel, tracé séparément.
    */
   regler(): void {
     const commande = this.cible();
     if (commande === null || this.busy()) {
       return;
     }
-    if (this.reglementForm.invalid) {
-      this.reglementForm.markAllAsTouched();
-
-      return;
-    }
-    if (this.recuManquant()) {
-      this.formError.set('Saisissez les espèces tendues par le client.');
-
+    if (!this.saisieValide()) {
       return;
     }
     const appartement = this.reglementForm.getRawValue().appartement;
@@ -386,31 +509,38 @@ export class EncaissementPage implements OnInit {
 
       return;
     }
-    if (this.recuInsuffisant()) {
-      this.formError.set('Le montant reçu est inférieur au montant encaissé.');
-
-      return;
-    }
 
     this.busy.set(true);
     this.formError.set(null);
     this.info.set(null);
 
-    const monnaie = this.monnaieSaisie();
+    const monnaie = this.parts().reduce((t, p) => t + this.monnaieDe(p), this.monnaieSaisie());
+    const sejour = appartement.trim();
     const paiement = payloadPaiement(
       this.reglementForm.getRawValue().mode_de_paiement_id,
       this.saisie(),
-      this.modeExigeAppartement() ? appartement : null,
     );
+    const paiements = [
+      paiement,
+      ...this.parts().map((p) => payloadPaiement(p.modeId, this.saisieDe(p))),
+    ].map((p) => (sejour === '' ? p : { ...p, appartement: sejour }));
+    const total = paiements.reduce((somme, p) => somme + Number(p.montant), 0);
+    let enregistres = 0;
 
-    this.commandeService
-      .ajouterPaiement(commande.id, paiement)
+    from(paiements)
+      .pipe(
+        concatMap((p) => this.enregistrerPaiement(commande, p)),
+        tap(() => enregistres++),
+        last(),
+      )
       // On relit la note plutôt que de soustraire de tête : une remise a pu
       // être appliquée depuis la fiche entre l'ouverture du tiroir et ici.
       .pipe(
         switchMap(() => this.commandeService.get(commande.id)),
+        // Une note de saisie différée est déjà encaissée par le paiement qui
+        // la solde : la clore une seconde fois serait refusé.
         switchMap((maj) =>
-          Number(maj.reste_a_payer) <= 0 && this.peutEncaisser()
+          Number(maj.reste_a_payer) <= 0 && maj.statut !== 'encaissee' && this.peutEncaisser()
             ? this.commandeService.encaisser(commande.id)
             : of(maj),
         ),
@@ -435,9 +565,10 @@ export class EncaissementPage implements OnInit {
           if (reste > 0) {
             this.majDansLaFile(maj);
             this.cible.set(maj);
+            this.parts.set([]);
             this.reglementForm.patchValue({ montant: reste, montant_recu: 0, pourboire: 0 });
             this.info.set(
-              `Paiement de ${formatMontant(paiement.montant)} enregistré. Reste ${formatMontant(reste)}.`,
+              `Paiement de ${formatMontant(total)} enregistré. Reste ${formatMontant(reste)}.`,
             );
 
             return;
@@ -452,7 +583,53 @@ export class EncaissementPage implements OnInit {
         error: (err: HttpErrorResponse) => {
           this.busy.set(false);
           this.formError.set(apiErrorMessage(err, 'Règlement impossible.'));
+          if (enregistres > 0) {
+            this.relireApresEchec(commande.id, paiements.slice(enregistres));
+          }
         },
+      });
+  }
+
+  /** Un impayé d'une session fermée entre dans la caisse ouverte du jour. */
+  private enregistrerPaiement(
+    commande: CommandeClient,
+    paiement: StorePaiementPayload,
+  ): Observable<unknown> {
+    return commande.impaye_session_fermee === true
+      ? this.commandeService.reglerImpaye(commande.id, paiement)
+      : this.commandeService.ajouterPaiement(commande.id, paiement);
+  }
+
+  /**
+   * Une partie de l'argent est enregistrée : l'écran ne garde que les lignes
+   * qui ne le sont pas, pour ne rien encaisser deux fois.
+   */
+  private relireApresEchec(id: number, restants: StorePaiementPayload[]): void {
+    const [premier, ...suivants] = restants;
+    if (premier !== undefined) {
+      this.reglementForm.patchValue({
+        mode_de_paiement_id: premier.mode_de_paiement_id,
+        montant: Number(premier.montant),
+        montant_recu: Number(premier.montant_recu ?? 0),
+        pourboire: 0,
+      });
+    }
+    this.parts.set(
+      suivants.map((p) => ({
+        modeId: p.mode_de_paiement_id,
+        montant: Number(p.montant),
+        recu: Number(p.montant_recu ?? 0),
+      })),
+    );
+    this.commandeService
+      .get(id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe((maj) => {
+        this.majDansLaFile(maj);
+        this.cible.set(maj);
+        this.info.set(
+          `Déjà enregistré : ${formatMontant(maj.montant_paye)}. Il manque la suite du règlement.`,
+        );
       });
   }
 
