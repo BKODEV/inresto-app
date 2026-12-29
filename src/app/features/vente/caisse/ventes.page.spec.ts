@@ -24,6 +24,7 @@ describe('VentesPage — ventes d’une session de caisse', () => {
   function vente(surcharge: Partial<CommandeClient> = {}): CommandeClient {
     return {
       id: 142,
+      session_caisse_id: 9,
       table_numero: 'T07',
       statut: 'encaissee',
       date_heure: '2026-08-20T19:00:00Z',
@@ -88,14 +89,14 @@ describe('VentesPage — ventes d’une session de caisse', () => {
     return { page, listPagine };
   }
 
-  it('ne demande que les notes encaissées de la session, paiements compris', () => {
+  it('demande toutes les notes vendues ou réglées pendant la session, paiements compris', () => {
     const { page, listPagine } = creer();
 
     page.onCaisseChange('3');
 
     const filtres = listPagine.mock.calls[0][0] as CommandeFiltres;
-    expect(filtres.statut).toEqual(['encaissee']);
-    expect(filtres.session_caisse_id).toBe(9);
+    expect(filtres.statut).toBeUndefined();
+    expect(filtres.ventes_session_id).toBe(9);
     expect(filtres.avec_paiements).toBe(true);
   });
 
@@ -109,8 +110,66 @@ describe('VentesPage — ventes d’une session de caisse', () => {
 
     const filtres = listPagine.mock.lastCall?.[0] as CommandeFiltres;
     expect(filtres.statut).toEqual(['servie']);
-    expect(filtres.session_caisse_id).toBeUndefined();
+    expect(filtres.ventes_session_id).toBeUndefined();
     expect(page.totalPage()).toBe(3000);
+  });
+
+  const paiement = (commande: number, session: number | null, montant: string) => ({
+    id: commande * 10 + (session ?? 0),
+    commande_client_id: commande,
+    session_caisse_id: session,
+    montant,
+    mode_de_paiement: { id: 5, libelle: 'Espèces' },
+  });
+
+  it('compte une note reportée : acompte encaissé, reste dû, total vendu', () => {
+    const { page } = creer({
+      ventes: [
+        vente({ id: 1, paiements: [paiement(1, null, '5000.00')] } as Partial<CommandeClient>),
+        vente({
+          id: 2,
+          statut: 'servie',
+          situation_session: 'reportee',
+          montant_du: '10000.00',
+          reste_a_payer: '5000.00',
+          paiements: [paiement(2, 9, '5000.00')],
+        } as Partial<CommandeClient>),
+      ],
+    });
+    page.onCaisseChange('3');
+
+    expect([page.totalPage(), page.resteDu(), page.regleAilleurs(), page.totalVendu()]).toEqual([
+      10000, 5000, 0, 15000,
+    ]);
+  });
+
+  it('sépare ce qui a été réglé dans une autre session, et ne revend pas une note reprise', () => {
+    const { page } = creer({
+      ventes: [
+        // Reportée puis soldée dans la session 12.
+        vente({
+          id: 1,
+          session_caisse_id: 12,
+          situation_session: 'reportee',
+          montant_du: '10000.00',
+          montant_paye: '10000.00',
+          paiements: [paiement(1, 9, '4000.00'), paiement(1, null, '6000.00')],
+        } as Partial<CommandeClient>),
+        // Reprise de la session 7, soldée ici.
+        vente({
+          id: 2,
+          situation_session: 'reprise',
+          montant_du: '8000.00',
+          montant_paye: '8000.00',
+          paiements: [paiement(2, 7, '5000.00'), paiement(2, null, '3000.00')],
+        } as Partial<CommandeClient>),
+      ],
+    });
+    page.onCaisseChange('3');
+
+    expect([page.totalPage(), page.resteDu(), page.regleAilleurs(), page.totalVendu()]).toEqual([
+      7000, 0, 6000, 10000,
+    ]);
   });
 
   /**

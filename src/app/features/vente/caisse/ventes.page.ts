@@ -43,7 +43,8 @@ interface LigneVentilation {
 }
 
 /**
- * Les ventes d'une session de caisse : ce que le poste a encaissé, note par note.
+ * Les ventes d'une session de caisse, note par note : ce qui s'y est vendu, ce
+ * que le poste a encaissé, et ce qui reste dû.
  *
  * C'était le trou du parcours. Une note réglée quittait la file « À encaisser »
  * et n'apparaissait plus nulle part : la prise de commande ne liste que les
@@ -111,6 +112,45 @@ export class VentesPage implements OnInit {
   readonly pdfBusy = signal(false);
   readonly error = signal<string | null>(null);
 
+  /** Reçu DANS la session affichée ; un paiement non rattaché suit sa note. */
+  private readonly paiementsAffiches = computed(() => {
+    const sessionId = this.selectedSessionId();
+
+    return this.ventes().flatMap((vente) =>
+      (vente.paiements ?? []).filter(
+        (p) => this.impayes() || (p.session_caisse_id ?? vente.session_caisse_id) === sessionId,
+      ),
+    );
+  });
+
+  /** Total vendu pendant la session : une note reprise l'avait été avant elle. */
+  readonly totalVendu = computed(() =>
+    this.vendues().reduce((total, v) => total + Number(v.montant_du), 0),
+  );
+
+  readonly resteDu = computed(() =>
+    this.ventes().reduce((total, v) => total + Number(v.reste_a_payer), 0),
+  );
+
+  /** Vendu ici, mais réglé dans une autre session. */
+  readonly regleAilleurs = computed(() => {
+    const ids = new Set(this.vendues().map((v) => v.id));
+    const paye = this.vendues().reduce((total, v) => total + Number(v.montant_paye), 0);
+
+    return (
+      paye -
+      this.paiementsAffiches()
+        .filter((p) => ids.has(p.commande_client_id))
+        .reduce((total, p) => total + Number(p.montant), 0)
+    );
+  });
+
+  private readonly vendues = computed(() =>
+    this.ventes().filter(
+      (v) => v.situation_session !== 'reprise' && v.situation_session !== 'ailleurs',
+    ),
+  );
+
   /**
    * Total de la PAGE affichée, jamais de la session : additionner 50 notes sur
    * 120 et annoncer le résultat comme « total encaissé » serait un faux chiffre
@@ -118,10 +158,9 @@ export class VentesPage implements OnInit {
    * compte de l'API.
    */
   readonly totalPage = computed(() =>
-    this.ventes().reduce(
-      (total, c) => total + Number(this.impayes() ? c.reste_a_payer : c.montant_du),
-      0,
-    ),
+    this.impayes()
+      ? this.resteDu()
+      : this.paiementsAffiches().reduce((total, p) => total + Number(p.montant), 0),
   );
 
   readonly totalSession = computed(() => this.pagination()?.total ?? 0);
@@ -140,17 +179,15 @@ export class VentesPage implements OnInit {
   readonly ventilation = computed<LigneVentilation[]>(() => {
     const parMode = new Map<string, LigneVentilation>();
 
-    for (const vente of this.ventes()) {
-      for (const paiement of vente.paiements ?? []) {
-        const libelle = paiement.mode_de_paiement?.libelle ?? 'Non précisé';
-        const ligne = parMode.get(libelle) ?? { libelle, montant: 0, pourboire: 0, notes: 0 };
-        // Recette et pourboire restent séparés : le second est dans le tiroir
-        // mais n'appartient pas à l'établissement.
-        ligne.montant += Number(paiement.montant);
-        ligne.pourboire += Number(paiement.pourboire ?? 0);
-        ligne.notes += 1;
-        parMode.set(libelle, ligne);
-      }
+    for (const paiement of this.paiementsAffiches()) {
+      const libelle = paiement.mode_de_paiement?.libelle ?? 'Non précisé';
+      const ligne = parMode.get(libelle) ?? { libelle, montant: 0, pourboire: 0, notes: 0 };
+      // Recette et pourboire restent séparés : le second est dans le tiroir
+      // mais n'appartient pas à l'établissement.
+      ligne.montant += Number(paiement.montant);
+      ligne.pourboire += Number(paiement.pourboire ?? 0);
+      ligne.notes += 1;
+      parMode.set(libelle, ligne);
     }
 
     return [...parMode.values()].sort((a, b) => b.montant - a.montant);
@@ -291,7 +328,7 @@ export class VentesPage implements OnInit {
                 ?.point_de_vente_id,
               statut: ['servie' as const],
             }
-          : { session_caisse_id: sessionId, statut: ['encaissee' as const] }),
+          : { ventes_session_id: sessionId }),
         avec_paiements: true,
         mode_de_paiement_id: this.selectedModeId() ?? undefined,
         per_page: PAR_PAGE,

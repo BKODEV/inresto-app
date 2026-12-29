@@ -45,6 +45,8 @@ export interface CommandeFiltres {
   point_de_vente_id?: number;
   table_id?: number;
   session_caisse_id?: number;
+  /** Tout ce qui s'est vendu ou réglé pendant cette session, notes reportées comprises. */
+  ventes_session_id?: number;
   statut?: StatutCommandeClient[];
   /** Notes réglées (au moins en partie) par ce mode. Réservé à `paiement.view`. */
   mode_de_paiement_id?: number;
@@ -89,6 +91,9 @@ export class CommandeClientService {
     }
     if (filters?.session_caisse_id) {
       params = params.set('session_caisse_id', filters.session_caisse_id);
+    }
+    if (filters?.ventes_session_id) {
+      params = params.set('ventes_session_id', filters.ventes_session_id);
     }
     if (filters?.mode_de_paiement_id) {
       params = params.set('mode_de_paiement_id', filters.mode_de_paiement_id);

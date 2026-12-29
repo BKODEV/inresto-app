@@ -49,6 +49,8 @@ export interface LigneCommandeClient {
 export interface Paiement {
   id: number;
   commande_client_id: number;
+  /** Renseignée si l'argent est entré dans une autre session que celle de la note. */
+  session_caisse_id?: number | null;
   mode_de_paiement_id: number;
   user_id: string;
   /** Ce qui reste en tiroir, et qui compte dans le théorique de la session. */
@@ -176,6 +178,12 @@ export interface CommandeClient {
   peut_etre_liberee: boolean;
   /** Impayé d'une session fermée : se règle dans la caisse du jour. */
   impaye_session_fermee?: boolean;
+  /**
+   * Place de la note dans la session demandée (`ventes_session_id`) : vendue
+   * pendant elle, reportée à la suivante, reprise d'une plus ancienne, ou payée
+   * d'avance ici et servie ailleurs.
+   */
+  situation_session?: 'vendue' | 'reportee' | 'reprise' | 'ailleurs';
   notes: string | null;
   table?: TableSalle;
   session_caisse?: SessionCaisse;

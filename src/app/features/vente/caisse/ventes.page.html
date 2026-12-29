@@ -3,7 +3,7 @@
     <div>
       <h1 class="page-title">Ventes</h1>
       <p class="page-subtitle">
-        Notes encaissées d'une session, ou impayés du point de vente, les plus récents d'abord.
+        Notes d'une session, ou impayés du point de vente, les plus récents d'abord.
       </p>
     </div>
   </div>
@@ -88,7 +88,7 @@
 
       @if (totalSession() > 0) {
         <div class="encaisse-total">
-          <span class="field-text">{{ impayes() ? 'Notes impayées' : 'Notes encaissées' }}</span>
+          <span class="field-text">{{ impayes() ? 'Notes impayées' : 'Notes de la session' }}</span>
           <strong>{{ totalSession() }}</strong>
         </div>
       }
@@ -114,7 +114,7 @@
         <span class="empty-message">{{
           impayes()
             ? 'Toutes les notes servies sont réglées.'
-            : "Rien n'a encore été encaissé sur cette session."
+            : "Rien n'a encore été servi ni encaissé sur cette session."
         }}</span>
       </div>
     } @else {
@@ -138,10 +138,9 @@
         }
         <div class="ventilation-mode ventilation-mode-total">
           <span class="field-text">
-            @if (pageUnique()) {
-              {{ impayes() ? 'Reste dû' : 'Total encaissé' }}
-            } @else {
-              Total de la page
+            {{ impayes() ? 'Reste dû' : 'Total encaissé' }}
+            @if (!pageUnique()) {
+              (page)
             }
           </span>
           <strong>{{ totalPage() | montant }}</strong>
@@ -151,6 +150,27 @@
             </span>
           }
         </div>
+        @if (!impayes()) {
+          @if (resteDu() > 0) {
+            <div class="ventilation-mode">
+              <span class="field-text">Reste dû{{ pageUnique() ? '' : ' (page)' }}</span>
+              <strong>{{ resteDu() | montant }}</strong>
+            </div>
+          }
+          @if (regleAilleurs() > 0) {
+            <!-- Vendu ici, payé plus tard : l'argent est dans l'autre caisse. -->
+            <div class="ventilation-mode">
+              <span class="field-text"
+                >Réglé dans une autre session{{ pageUnique() ? '' : ' (page)' }}</span
+              >
+              <strong>{{ regleAilleurs() | montant }}</strong>
+            </div>
+          }
+          <div class="ventilation-mode">
+            <span class="field-text">Total vendu{{ pageUnique() ? '' : ' (page)' }}</span>
+            <strong>{{ totalVendu() | montant }}</strong>
+          </div>
+        }
       </div>
 
       <div class="card">
@@ -183,6 +203,17 @@
                   <a class="lien-note" [routerLink]="['/vente/caisse/commandes', v.id]">
                     #{{ v.id }}
                   </a>
+                  @switch (v.situation_session) {
+                    @case ('reportee') {
+                      <span class="badge badge-neutral">Reportée</span>
+                    }
+                    @case ('reprise') {
+                      <span class="badge badge-neutral">Session précédente</span>
+                    }
+                    @case ('ailleurs') {
+                      <span class="badge badge-neutral">Servie dans une autre session</span>
+                    }
+                  }
                 </td>
                 <td class="td-primary">{{ v.table_numero ?? v.table?.numero ?? '—' }}</td>
                 <td>{{ v.appartement_nom ?? '—' }}</td>
@@ -204,6 +235,11 @@
                 </td>
                 <td class="num td-mono">
                   <strong>{{ (impayes() ? v.reste_a_payer : v.montant_du) | montant }}</strong>
+                  @if (!impayes() && +v.reste_a_payer > 0) {
+                    <span class="badge badge-warning badge-reste"
+                      >Reste {{ v.reste_a_payer | montant }}</span
+                    >
+                  }
                 </td>
                 <td class="td-actions">
                   <button
